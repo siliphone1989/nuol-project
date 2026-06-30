@@ -1,0 +1,41 @@
+version: '3.9'
+
+services:
+  cpanel:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:-postgresql://cpanel:cpanelpass@panel-db:5432/cpanel_db}
+      PROXMOX_HOST: ${PROXMOX_HOST:-https://10.0.21.11:8006}
+      PROXMOX_TOKEN_ID: ${PROXMOX_TOKEN_ID}
+      PROXMOX_TOKEN_SECRET: ${PROXMOX_TOKEN_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "3000:3000"
+    networks:
+      - panel-net
+    depends_on:
+      - panel-db
+
+  panel-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cpanel
+      POSTGRES_PASSWORD: cpanelpass
+      POSTGRES_DB: cpanel_db
+    volumes:
+      - panel-db-data:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    networks:
+      - panel-net
+    # In production: this runs on 10.0.20.46 (Panel-db), not here.
+    # Remove this service and set DATABASE_URL to point to that host.
+
+networks:
+  panel-net:
+    driver: bridge
+
+volumes:
+  panel-db-data:
