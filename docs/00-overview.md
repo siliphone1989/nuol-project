@@ -76,3 +76,4 @@
 
 ---
 → ดูรายละเอียดแต่ละ VM ใน docs/01 ถึง docs/09
+→ การออกแบบระบบ self-service cloud hosting (AWS-like) ดู docs/10-cloud-hosting-design.md
