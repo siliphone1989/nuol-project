@@ -146,6 +146,104 @@ export async function getVNCProxy(node: string, vmid: number, ticket: string, cs
   )
 }
 
+// ─── Provisioning (API-token auth — used by the hosting flow) ────────────────
+
+export interface CloudInitConfig {
+  cores: number
+  memoryMB: number
+  /** e.g. "ip=10.0.30.15/24,gw=10.0.30.1" */
+  ipconfig0: string
+  nameserver: string
+  searchdomain: string
+  ciuser?: string
+  cipassword?: string
+  /** One SSH public key per line (URL-encoded by this client) */
+  sshkeys?: string
+}
+
+/** Clone a template into a new VM. Returns the Proxmox task UPID. */
+export async function cloneVM(
+  node: string,
+  templateVmid: number,
+  newVmid: number,
+  name: string,
+): Promise<string> {
+  return proxmoxFetch<string>(`/nodes/${node}/qemu/${templateVmid}/clone`, {
+    method: 'POST',
+    body: { newid: newVmid, name, full: 1 },
+  })
+}
+
+export async function setVMCloudInit(node: string, vmid: number, cfg: CloudInitConfig) {
+  const body: Record<string, unknown> = {
+    cores: cfg.cores,
+    memory: cfg.memoryMB,
+    ipconfig0: cfg.ipconfig0,
+    nameserver: cfg.nameserver,
+    searchdomain: cfg.searchdomain,
+  }
+  if (cfg.ciuser) body.ciuser = cfg.ciuser
+  if (cfg.cipassword) body.cipassword = cfg.cipassword
+  // Proxmox requires sshkeys to be URI-encoded inside the JSON payload
+  if (cfg.sshkeys) body.sshkeys = encodeURIComponent(cfg.sshkeys.trim())
+  return proxmoxFetch(`/nodes/${node}/qemu/${vmid}/config`, { method: 'PUT', body })
+}
+
+/** Grow a disk, e.g. resizeVMDisk(node, vmid, 'scsi0', '+40G') */
+export async function resizeVMDisk(node: string, vmid: number, disk: string, size: string) {
+  return proxmoxFetch(`/nodes/${node}/qemu/${vmid}/resize`, {
+    method: 'PUT',
+    body: { disk, size },
+  })
+}
+
+export async function startVMByToken(node: string, vmid: number): Promise<string> {
+  return proxmoxFetch<string>(`/nodes/${node}/qemu/${vmid}/status/start`, { method: 'POST' })
+}
+
+export async function stopVMByToken(node: string, vmid: number): Promise<string> {
+  return proxmoxFetch<string>(`/nodes/${node}/qemu/${vmid}/status/stop`, { method: 'POST' })
+}
+
+/** Destroy a VM and all its disks. */
+export async function destroyVM(node: string, vmid: number): Promise<string> {
+  return proxmoxFetch<string>(
+    `/nodes/${node}/qemu/${vmid}?purge=1&destroy-unreferenced-disks=1`,
+    { method: 'DELETE' },
+  )
+}
+
+export interface ProxmoxTaskStatus {
+  status: 'running' | 'stopped'
+  exitstatus?: string
+}
+
+export async function getTaskStatus(node: string, upid: string): Promise<ProxmoxTaskStatus> {
+  return proxmoxFetch<ProxmoxTaskStatus>(
+    `/nodes/${node}/tasks/${encodeURIComponent(upid)}/status`,
+  )
+}
+
+/** Poll a Proxmox task until it finishes; throws if it did not exit OK. */
+export async function waitForTask(
+  node: string,
+  upid: string,
+  timeoutMs = 10 * 60_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const task = await getTaskStatus(node, upid)
+    if (task.status === 'stopped') {
+      if (task.exitstatus !== 'OK') {
+        throw new Error(`Proxmox task ${upid} failed: ${task.exitstatus}`)
+      }
+      return
+    }
+    if (Date.now() > deadline) throw new Error(`Proxmox task ${upid} timed out`)
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+}
+
 // ─── Storage ─────────────────────────────────────────────────────────────────
 
 export async function getStorage(node: string) {

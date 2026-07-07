@@ -451,6 +451,9 @@ spec:
 
 ## 11. ลำดับการ implement (Roadmap)
 
+> ✅ **ทั้ง 4 phases + ระบบ Voucher ถูก implement แล้ว** — ดูวิธี deploy ใน
+> docs/11-implementation-runbook.md
+
 ```
 Phase 1 — Foundation (สัปดาห์ 1–2)
   ├─ เพิ่ม VLAN 30 + vmbr30 ทุก node, firewall rules

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, Server, CreditCard, Users, Settings,
-  HardDrive, Shield, LogOut, ChevronRight,
+  HardDrive, Shield, LogOut, ChevronRight, Ticket, Layers,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
@@ -27,6 +27,8 @@ const navItems: NavItem[] = [
   { label: 'All VMs',        href: '/admin/nodes',     icon: Server,       adminOnly: true },
   { label: 'All Billing',    href: '/admin/billing',   icon: CreditCard,   adminOnly: true },
   { label: 'Users',          href: '/admin/users',     icon: Users,        adminOnly: true },
+  { label: 'Vouchers',       href: '/admin/vouchers',  icon: Ticket,       adminOnly: true },
+  { label: 'Catalog',        href: '/admin/catalog',   icon: Layers,       adminOnly: true },
 ]
 
 export function Sidebar() {

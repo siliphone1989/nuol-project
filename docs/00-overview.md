@@ -77,3 +77,4 @@
 ---
 → ดูรายละเอียดแต่ละ VM ใน docs/01 ถึง docs/09
 → การออกแบบระบบ self-service cloud hosting (AWS-like) ดู docs/10-cloud-hosting-design.md
+→ ขั้นตอน deploy ระบบ hosting + voucher (Phase 1–4) ดู docs/11-implementation-runbook.md

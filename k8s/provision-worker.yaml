@@ -1,0 +1,33 @@
+# provision-worker — สร้าง/ลบ VM ตามคิว provision_requests
+# ใช้ image เดียวกับ cPanel; env เพิ่มเติมที่ต้องมีใน cpanel-env:
+#   PDNS_API_URL, PDNS_API_KEY, PDNS_ZONE, PDNS_REVERSE_ZONE,
+#   VM_GATEWAY, VM_BRIDGE, VM_NAMESERVERS, VMID_RANGE_START, PROXMOX_INSECURE_TLS
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: provision-worker
+  namespace: cpanel
+spec:
+  replicas: 1          # scale ได้ — คิวใช้ FOR UPDATE SKIP LOCKED
+  selector:
+    matchLabels:
+      app: provision-worker
+  template:
+    metadata:
+      labels:
+        app: provision-worker
+    spec:
+      containers:
+      - name: worker
+        image: registry.nuol.edu.la/nuol-cpanel:v1.0     # ❗ image เดียวกับ cPanel
+        command: ["node", "scripts/provision-worker.js"]
+        envFrom:
+        - secretRef:
+            name: cpanel-env
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "250m"

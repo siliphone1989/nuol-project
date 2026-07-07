@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Plain-Node worker entrypoints (CommonJS, run outside Next.js)
+    "scripts/**",
   ]),
 ]);
 

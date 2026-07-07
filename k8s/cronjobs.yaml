@@ -1,0 +1,42 @@
+# CronJobs — billing usage collector (รายชั่วโมง) + DNS reconcile (รายวัน)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: billing-collect
+  namespace: cpanel
+spec:
+  schedule: "0 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: billing
+            image: registry.nuol.edu.la/nuol-cpanel:v1.0   # ❗ image เดียวกับ cPanel
+            command: ["node", "scripts/collect-usage.js"]
+            envFrom:
+            - secretRef:
+                name: cpanel-env
+          restartPolicy: OnFailure
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dns-reconcile
+  namespace: cpanel
+spec:
+  schedule: "30 2 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: reconcile
+            image: registry.nuol.edu.la/nuol-cpanel:v1.0   # ❗ image เดียวกับ cPanel
+            command: ["node", "scripts/dns-reconcile.js"]
+            envFrom:
+            - secretRef:
+                name: cpanel-env
+          restartPolicy: OnFailure

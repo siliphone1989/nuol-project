@@ -1,0 +1,78 @@
+# NUOL Cloud cPanel — Deployment + Service + Ingress
+# ต้องมี secret cpanel-env ก่อน:
+#   kubectl create namespace cpanel
+#   kubectl create secret generic cpanel-env --from-env-file=.env.production -n cpanel
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cpanel
+  namespace: cpanel
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cpanel
+  template:
+    metadata:
+      labels:
+        app: cpanel
+    spec:
+      containers:
+      - name: cpanel
+        image: registry.nuol.edu.la/nuol-cpanel:v1.0     # ❗ เปลี่ยน registry/tag
+        ports:
+        - containerPort: 3000
+        envFrom:
+        - secretRef:
+            name: cpanel-env
+        livenessProbe:
+          httpGet:
+            path: /api/auth/login
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cpanel
+  namespace: cpanel
+spec:
+  selector:
+    app: cpanel
+  ports:
+  - port: 80
+    targetPort: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cpanel
+  namespace: cpanel
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - panel.nuol.edu.la                                   # ❗ เปลี่ยน domain
+    secretName: cpanel-tls
+  rules:
+  - host: panel.nuol.edu.la                              # ❗ เปลี่ยน domain
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: cpanel
+            port:
+              number: 80

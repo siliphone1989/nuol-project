@@ -166,6 +166,76 @@ export interface MonthlySpend {
   }
 }
 
+// ─── Cloud Hosting (self-service provisioning) ───────────────────────────────
+
+export type OsFamily = 'ubuntu' | 'debian' | 'rhel' | 'windows' | 'other'
+
+export interface OsTemplate {
+  id: string
+  name: string
+  osFamily: OsFamily
+  tplVmid: number
+  minDiskGb: number
+  osSurchargePerHour: number
+  isActive: boolean
+}
+
+export interface InstancePlan {
+  id: string
+  name: string
+  vcpu: number
+  ramGb: number
+  diskGb: number
+  isActive: boolean
+}
+
+export type ProvisionStatus = 'pending' | 'provisioning' | 'ready' | 'failed' | 'rolled_back'
+
+export interface ProvisionRequest {
+  id: string
+  action: 'create' | 'destroy'
+  vmName: string
+  vmid: number | null
+  ip: string | null
+  fqdn: string | null
+  status: ProvisionStatus
+  lastStep: string | null
+  error: string | null
+  templateName?: string
+  planName?: string
+  createdAt: string
+}
+
+// ─── Vouchers & Credit ────────────────────────────────────────────────────────
+
+export type VoucherType = 'credit' | 'free_access'
+
+export interface Voucher {
+  id: string
+  code: string
+  description: string | null
+  type: VoucherType
+  creditAmount: number | null
+  freeDays: number | null
+  maxRedemptions: number | null
+  redeemedCount: number
+  perUserOnce: boolean
+  expiresAt: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+export interface CreditInfo {
+  creditBalance: number
+  billingExemptUntil: string | null
+  transactions: Array<{
+    id: string
+    amount: number
+    reason: string
+    createdAt: string
+  }>
+}
+
 // ─── API Response Wrappers ────────────────────────────────────────────────────
 
 export interface ApiResponse<T> {
