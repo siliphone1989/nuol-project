@@ -2,7 +2,7 @@
 
 | VM | IP | Role | Specs |
 |----|----|----|-------|
-| k8s-cp1 | 10.0.21.11 | Control Plane + Services | 8 vCPU, 16GB RAM |
+| k8s-cp1 | 10.0.21.11 | Control Plane (init node) | 8 vCPU, 16GB RAM |
 | k8s-cp2 | 10.0.21.12 | Control Plane | 8 vCPU, 16GB RAM |
 | k8s-cp3 | 10.0.21.13 | Control Plane | 8 vCPU, 16GB RAM |
 | k8s-w1  | 10.0.21.21 | Worker | 16 vCPU, 32GB RAM |
@@ -13,10 +13,12 @@
 
 ---
 
-## Step 1: สร้าง VM ทุกตัว (ทำซ้ำสำหรับ cp1/2/3 และ w1/2/3)
+## Step 1: สร้าง VM ทุกตัว
+
+> 📍 **รันบน: Proxmox node** (SSH เข้า pve-node-01/02/03 หรือ Web UI)
 
 ```bash
-# Control Plane (cp1 เป็นตัวอย่าง)
+# Control Plane cp1 บน pve-node-01
 pvesh create /nodes/pve-node-01/qemu \
   --vmid 110 --name k8s-cp1 \
   --memory 16384 --cores 8 \
@@ -24,26 +26,29 @@ pvesh create /nodes/pve-node-01/qemu \
   --scsi0 local-lvm:100 \
   --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom
 
-# Workers (w1 เป็นตัวอย่าง)
-pvesh create /nodes/pve-node-01/qemu \
-  --vmid 120 --name k8s-w1 \
-  --memory 32768 --cores 16 \
-  --net0 virtio,bridge=vmbr21 \
-  --scsi0 local-lvm:200 \
-  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom
+# ทำซ้ำ — เปลี่ยน vmid/name/node/IP:
+# vmid 111  k8s-cp2  pve-node-02  10.0.21.12  16GB RAM  8 vCPU
+# vmid 112  k8s-cp3  pve-node-03  10.0.21.13  16GB RAM  8 vCPU
+# vmid 120  k8s-w1   pve-node-01  10.0.21.21  32GB RAM  16 vCPU  disk=200GB
+# vmid 121  k8s-w2   pve-node-02  10.0.21.22  32GB RAM  16 vCPU  disk=200GB
+# vmid 122  k8s-w3   pve-node-03  10.0.21.23  32GB RAM  16 vCPU  disk=200GB
 ```
+
+---
 
 ## Step 2: Base Config (ทำทุก node — 6 VMs)
 
+> 📍 **รันบน: ทุก K8s VM** — k8s-cp1, k8s-cp2, k8s-cp3, k8s-w1, k8s-w2, k8s-w3
+
 ```bash
-# Network (ตัวอย่าง k8s-cp1 — เปลี่ยน IP แต่ละตัว)
+# Network — เปลี่ยน IP ตาม VM แต่ละตัว
 cat > /etc/netplan/00-installer-config.yaml << 'EOF'
 network:
   version: 2
   ethernets:
     ens18:
       addresses:
-        - 10.0.21.11/24       # ❗ เปลี่ยนตาม VM
+        - 10.0.21.11/24       # ❗ เปลี่ยนตาม VM (11/12/13 หรือ 21/22/23)
       routes:
         - to: default
           via: 10.0.21.1
@@ -72,7 +77,11 @@ EOF
 sysctl --system
 ```
 
-## Step 3: ติดตั้ง containerd
+---
+
+## Step 3: ติดตั้ง containerd (ทุก node)
+
+> 📍 **รันบน: ทุก K8s VM** — k8s-cp1, cp2, cp3, w1, w2, w3
 
 ```bash
 apt update && apt install -y ca-certificates curl gnupg
@@ -87,7 +96,6 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
 
 apt update && apt install -y containerd.io
 
-# Config containerd
 mkdir -p /etc/containerd
 containerd config default > /etc/containerd/config.toml
 sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
@@ -95,7 +103,11 @@ sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.to
 systemctl enable --now containerd
 ```
 
-## Step 4: ติดตั้ง kubeadm, kubelet, kubectl
+---
+
+## Step 4: ติดตั้ง kubeadm, kubelet, kubectl (ทุก node)
+
+> 📍 **รันบน: ทุก K8s VM** — k8s-cp1, cp2, cp3, w1, w2, w3
 
 ```bash
 curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.30/deb/Release.key | \
@@ -109,10 +121,13 @@ apt-mark hold kubelet kubeadm kubectl
 systemctl enable kubelet
 ```
 
+---
+
 ## Step 5: ติดตั้ง kube-vip (HA VIP สำหรับ API server)
 
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11) เท่านั้น** — ทำก่อน kubeadm init
+
 ```bash
-# รันบน k8s-cp1 เท่านั้น — ก่อน kubeadm init
 mkdir -p /etc/kubernetes/manifests
 
 KVVERSION=$(curl -sL https://api.github.com/repos/kube-vip/kube-vip/releases/latest \
@@ -123,22 +138,25 @@ ctr image pull "ghcr.io/kube-vip/kube-vip:${KVVERSION}"
 ctr run --rm --net-host "ghcr.io/kube-vip/kube-vip:${KVVERSION}" vip /kube-vip \
   manifest pod \
   --interface ens18 \
-  --address 10.0.21.100 \         # ❗ k8s-VIP
+  --address 10.0.21.100 \         # k8s-VIP
   --controlplane \
   --services \
   --arp \
   --leaderElection | tee /etc/kubernetes/manifests/kube-vip.yaml
 ```
 
-## Step 6: Init Cluster (บน k8s-cp1 เท่านั้น)
+---
+
+## Step 6: Init Cluster
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11) เท่านั้น** — ทำครั้งเดียว
 
 ```bash
-# /etc/kubeadm-config.yaml
 cat > /etc/kubeadm-config.yaml << 'EOF'
 apiVersion: kubeadm.k8s.io/v1beta3
 kind: ClusterConfiguration
 kubernetesVersion: v1.30.0
-controlPlaneEndpoint: "10.0.21.100:6443"    # ❗ k8s-VIP
+controlPlaneEndpoint: "10.0.21.100:6443"    # k8s-VIP
 networking:
   podSubnet: "10.244.0.0/16"
   serviceSubnet: "10.96.0.0/12"
@@ -151,7 +169,6 @@ apiServer:
     - k8s-cp1.nuol.edu.la
     - k8s-cp2.nuol.edu.la
     - k8s-cp3.nuol.edu.la
-    - kubernetes.nuol.edu.la        # ❗ เพิ่ม DNS ถ้าใช้
 ---
 apiVersion: kubelet.config.k8s.io/v1beta1
 kind: KubeletConfiguration
@@ -164,55 +181,82 @@ kubeadm init --config /etc/kubeadm-config.yaml --upload-certs 2>&1 | tee /root/k
 mkdir -p $HOME/.kube
 cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
 chown $(id -u):$(id -g) $HOME/.kube/config
+
+# ❗ บันทึก join command จาก output — จะใช้ใน Step 7 และ 9
+cat /root/kubeadm-init.log | grep -A 10 "kubeadm join"
 ```
 
-## Step 7: Join Control Planes (k8s-cp2 และ k8s-cp3)
+---
+
+## Step 7: Join Control Planes
+
+> 📍 **รันบน: `k8s-cp2` (10.0.21.12) และ `k8s-cp3` (10.0.21.13)** — ทำพร้อมกันหรือทีละตัว
 
 ```bash
-# คัดลอก join command จาก kubeadm-init.log ของ cp1
-# จะได้ประมาณ:
-kubeadm join 10.0.21.100:6443 \
-  --token <token> \
-  --discovery-token-ca-cert-hash sha256:<hash> \
-  --control-plane \
-  --certificate-key <cert-key>
-
-# ❗ copy kube-vip manifest ไปด้วย
+# Step 7a — copy kube-vip manifest จาก cp1 ก่อน join
+# รันบน cp2/cp3:
 scp root@10.0.21.11:/etc/kubernetes/manifests/kube-vip.yaml \
     /etc/kubernetes/manifests/kube-vip.yaml
+
+# Step 7b — รัน join command (คัดลอกจาก kubeadm-init.log ของ cp1)
+kubeadm join 10.0.21.100:6443 \
+  --token <TOKEN_จาก_INIT_LOG> \
+  --discovery-token-ca-cert-hash sha256:<HASH_จาก_INIT_LOG> \
+  --control-plane \
+  --certificate-key <CERT_KEY_จาก_INIT_LOG>
+
+# ตั้งค่า kubectl บน cp2/cp3 ด้วย
+mkdir -p $HOME/.kube
+cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
 ```
+
+---
 
 ## Step 8: Install CNI — Flannel
 
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)** — ทำครั้งเดียว หลัง init แล้ว
+
 ```bash
-# บน k8s-cp1
 kubectl apply -f https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml
+
+# รอ Flannel พร้อม
+kubectl wait --namespace kube-flannel \
+  --for=condition=ready pod --all --timeout=120s
 ```
 
-## Step 9: Join Workers (w1/2/3)
+---
+
+## Step 9: Join Workers
+
+> 📍 **รันบน: `k8s-w1` (10.0.21.21), `k8s-w2` (10.0.21.22), `k8s-w3` (10.0.21.23)** — ทีละเครื่อง
 
 ```bash
 # ใช้ join command จาก kubeadm-init.log (ไม่มี --control-plane)
 kubeadm join 10.0.21.100:6443 \
-  --token <token> \
-  --discovery-token-ca-cert-hash sha256:<hash>
-
-# ตรวจสอบจาก cp1
-kubectl get nodes
+  --token <TOKEN_จาก_INIT_LOG> \
+  --discovery-token-ca-cert-hash sha256:<HASH_จาก_INIT_LOG>
 ```
 
+> 📍 **ตรวจสอบจาก: `k8s-cp1` (10.0.21.11)**
+
+```bash
+kubectl get nodes   # ทุก node ต้อง Ready
+```
+
+---
+
 ## Step 10: ติดตั้ง MetalLB
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)** — ทำครั้งเดียว
 
 ```bash
 kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.5/config/manifests/metallb-native.yaml
 
-# รอ MetalLB พร้อม
 kubectl wait --namespace metallb-system \
   --for=condition=ready pod \
   --selector=app=metallb \
   --timeout=120s
 
-# กำหนด IP Pool
 cat << 'EOF' | kubectl apply -f -
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
@@ -234,12 +278,15 @@ spec:
 EOF
 ```
 
-## Step 11: ติดตั้ง cert-manager (Let's Encrypt)
+---
+
+## Step 11: ติดตั้ง cert-manager
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
 
 ```bash
 kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.5/cert-manager.yaml
 
-# รอพร้อม
 kubectl wait --namespace cert-manager \
   --for=condition=ready pod --all --timeout=120s
 
@@ -260,40 +307,27 @@ spec:
           ingress:
             class: nginx
 EOF
-
-# DNS-01 (ถ้าใช้ PowerDNS)
-cat << 'EOF' | kubectl apply -f -
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: letsencrypt-dns
-spec:
-  acme:
-    server: https://acme-v02.api.letsencrypt.org/directory
-    email: it@nuol.edu.la                    # ❗ เปลี่ยน
-    privateKeySecretRef:
-      name: letsencrypt-dns-key
-    solvers:
-      - dns01:
-          webhook:
-            groupName: acme.nuol.edu.la
-            solverName: pdns
-            config:
-              apiUrl: http://10.0.21.53:8081/api/v1   # ❗ PowerDNS API
-              apiKey: pdns-api-key-change-me            # ❗ ตรงกับ dns1
-EOF
 ```
 
+---
+
 ## Step 12: ติดตั้ง Ingress NGINX
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
 
 ```bash
 kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.10.1/deploy/static/provider/cloud/deploy.yaml
 
-# ดู External IP (จาก MetalLB)
+# ดู External IP (จาก MetalLB — จะใช้ใน HAProxy config)
 kubectl get svc -n ingress-nginx ingress-nginx-controller
+# บันทึก EXTERNAL-IP ไว้ใส่ใน docs/05-edge-proxy.md
 ```
 
-## Step 13: ติดตั้ง Longhorn (Storage)
+---
+
+## Step 13: ติดตั้ง Longhorn (Distributed Storage)
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
 
 ```bash
 helm repo add longhorn https://charts.longhorn.io
@@ -303,15 +337,19 @@ helm install longhorn longhorn/longhorn \
   --namespace longhorn-system \
   --create-namespace \
   --set defaultSettings.defaultReplicaCount=3 \
-  --set defaultSettings.backupTarget="s3://backup@10.0.80.11:9000/longhorn"  # ❗ PBS S3 endpoint
+  --set defaultSettings.backupTarget="s3://backup@10.0.80.11:9000/longhorn"  # ❗ PBS S3
 
-# ตรวจสอบ
-kubectl get pods -n longhorn-system
+# Longhorn จะเป็น default StorageClass อัตโนมัติ
+kubectl get storageclass
 ```
 
-## Step 14: Deploy Services บน K8s
+---
+
+## Step 14: Deploy Services
 
 ### Redis (Cache)
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
 
 ```bash
 helm repo add bitnami https://charts.bitnami.com/bitnami
@@ -321,7 +359,9 @@ helm install redis bitnami/redis \
   --set replica.replicaCount=2
 ```
 
-### Jaeger (Tracing)
+### Jaeger (Distributed Tracing)
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
 
 ```bash
 kubectl create namespace observability
@@ -335,31 +375,37 @@ metadata:
   namespace: observability
 spec:
   strategy: production
-  storage:
-    type: elasticsearch
-    options:
-      es:
-        server-urls: http://elasticsearch:9200
+  ingress:
+    enabled: true
+    hosts:
+      - jaeger.nuol.edu.la             # ❗ เปลี่ยน
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
 EOF
 ```
 
 ### Grafana + Prometheus
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
 
 ```bash
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
   --namespace monitoring --create-namespace \
   --set grafana.ingress.enabled=true \
-  --set grafana.ingress.hosts[0]=grafana.nuol.edu.la \            # ❗ เปลี่ยน
+  --set grafana.ingress.hosts[0]=grafana.nuol.edu.la \              # ❗ เปลี่ยน
   --set grafana.ingress.annotations."cert-manager\.io/cluster-issuer"=letsencrypt-prod \
   --set grafana.ingress.tls[0].secretName=grafana-tls \
-  --set grafana.ingress.tls[0].hosts[0]=grafana.nuol.edu.la \    # ❗ เปลี่ยน
+  --set grafana.ingress.tls[0].hosts[0]=grafana.nuol.edu.la \      # ❗ เปลี่ยน
   --set grafana.adminPassword=GRAFANA_ADMIN_PASS                    # ❗ เปลี่ยน
 ```
 
 ### N8N (Workflow Automation)
 
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
+
 ```bash
+kubectl create namespace n8n
 cat << 'EOF' | kubectl apply -f -
 apiVersion: apps/v1
 kind: Deployment
@@ -383,13 +429,13 @@ spec:
         - name: DB_TYPE
           value: postgresdb
         - name: DB_POSTGRESDB_HOST
-          value: "10.0.20.42"              # ❗ N8n-db IP
+          value: "10.0.20.42"              # N8n-db IP
         - name: DB_POSTGRESDB_DATABASE
           value: n8n
         - name: DB_POSTGRESDB_USER
           value: n8n
         - name: DB_POSTGRESDB_PASSWORD
-          value: "N8N_DB_PASS"             # ❗ เปลี่ยน
+          value: "N8N_DB_PASS"             # ❗ เปลี่ยน — ตรงกับ N8n-db
         - name: N8N_BASIC_AUTH_ACTIVE
           value: "true"
         - name: N8N_BASIC_AUTH_USER
@@ -399,7 +445,7 @@ spec:
         - name: WEBHOOK_URL
           value: "https://n8n.nuol.edu.la" # ❗ เปลี่ยน
         - name: N8N_ENCRYPTION_KEY
-          value: "N8N_ENCRYPTION_KEY_32"   # ❗ เปลี่ยน — random 32 chars
+          value: "N8N_ENCRYPTION_KEY_32"   # ❗ random 32 chars
 ---
 apiVersion: v1
 kind: Service
@@ -441,47 +487,53 @@ EOF
 
 ### Moodle LMS
 
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
+
 ```bash
 helm install moodle bitnami/moodle \
   --namespace moodle --create-namespace \
   --set moodleUsername=admin \
-  --set moodlePassword=MOODLE_ADMIN_PASS \      # ❗ เปลี่ยน
-  --set moodleEmail=admin@nuol.edu.la \          # ❗ เปลี่ยน
+  --set moodlePassword=MOODLE_ADMIN_PASS \         # ❗ เปลี่ยน
+  --set moodleEmail=admin@nuol.edu.la \             # ❗ เปลี่ยน
   --set moodleSiteName="NUOL LMS" \
-  --set externalDatabase.host=10.0.20.45 \       # ❗ Moodle-db IP
+  --set externalDatabase.host=10.0.20.45 \          # Moodle-db IP
   --set externalDatabase.user=moodle \
-  --set externalDatabase.password=MOODLE_DB_PASS \  # ❗ เปลี่ยน
+  --set externalDatabase.password=MOODLE_DB_PASS \  # ❗ เปลี่ยน — ตรงกับ Moodle-db
   --set externalDatabase.database=moodle \
   --set mariadb.enabled=false \
   --set ingress.enabled=true \
-  --set ingress.hostname=moodle.nuol.edu.la \    # ❗ เปลี่ยน
+  --set ingress.hostname=moodle.nuol.edu.la \       # ❗ เปลี่ยน
   --set ingress.tls=true \
-  --set ingress.annotations."cert-manager\.io/cluster-issuer"=letsencrypt-prod
-
-# Longhorn storage class สำหรับ Moodle data
---set persistence.storageClass=longhorn
+  --set ingress.annotations."cert-manager\.io/cluster-issuer"=letsencrypt-prod \
+  --set persistence.storageClass=longhorn
 ```
 
+---
+
 ## ✅ ตรวจสอบ Cluster
+
+> 📍 **รันบน: `k8s-cp1` (10.0.21.11)**
 
 ```bash
 kubectl get nodes -o wide
 kubectl get pods -A | grep -v Running   # ดู pod ที่มีปัญหา
 kubectl get svc -A | grep LoadBalancer  # ดู MetalLB IPs
 kubectl get certificates -A             # ดู TLS certs
+kubectl get ipaddresspools -n metallb-system
 ```
+
+---
 
 ## ❗ ค่าที่ต้องเปลี่ยน
 
 | Component | ค่า | หมายเหตุ |
 |-----------|-----|---------|
-| kubeadm-config | `10.0.21.100` | k8s-VIP — ต้องตรงกัน |
+| kubeadm-config | `10.0.21.100` | k8s-VIP — ต้องตรงกันทุก node |
 | cert-manager | `it@nuol.edu.la` | email สำหรับ Let's Encrypt |
-| cert-manager DNS | `pdns-api-key-change-me` | ตรงกับ PowerDNS |
 | Redis | `REDIS_PASSWORD` | ใช้ทั้งใน app และ helm |
-| N8N | `N8N_DB_PASS` | ตรงกับ N8n-db |
+| N8N | `N8N_DB_PASS` | ตรงกับ N8n-db (10.0.20.42) |
 | N8N | `N8N_ENCRYPTION_KEY_32` | random 32 chars |
 | Moodle | `MOODLE_ADMIN_PASS` | Moodle admin login |
-| Moodle | `MOODLE_DB_PASS` | ตรงกับ Moodle-db |
+| Moodle | `MOODLE_DB_PASS` | ตรงกับ Moodle-db (10.0.20.45) |
 | Grafana | `GRAFANA_ADMIN_PASS` | Grafana login |
-| Longhorn | PBS S3 endpoint | ตรงกับ pbs-server |
+| Longhorn | PBS S3 endpoint | ตรงกับ pbs-server (10.0.80.11) |

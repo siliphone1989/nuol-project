@@ -58,6 +58,23 @@
 9. Deploy cPanel (Panel-db ต้องพร้อมแล้ว)
 ```
 
+## สรุป: รันคำสั่งบน VM ไหน
+
+> **หลักการ:** command ที่สร้าง VM รันบน Proxmox node, command ที่ config service รันบน VM นั้น
+
+| คู่มือ | Command ที่รันบน Proxmox node | Command ที่รันใน VM |
+|--------|-------------------------------|---------------------|
+| 01 — DNS | `pvesh create` (สร้าง VM) | dns1-Server (10.0.21.53), dns2-Server (10.0.21.54) |
+| 02 — DB | `pvesh create` (สร้าง VM) | VM แต่ละตัว (10.0.20.41–46) |
+| 03 — Radius | `pvesh create` (สร้าง VM) | radius1 (10.0.71.11), radius2 (10.0.71.12) |
+| 04 — K8s | `pvesh create` (สร้าง VM) | k8s-cp1 (init), cp2/cp3/w1/w2/w3 (join) |
+| 05 — Edge Proxy | `pvesh create` (สร้าง VM) | edge-proxy1 (10.0.70.11), edge-proxy2 (10.0.70.12) |
+| 06 — Portal | `pvesh create` (สร้าง VM) | Portal-Server (10.0.70.21); Keycloak บน k8s-cp1 |
+| 07 — PBS | `pvesh create` (สร้าง VM) | pbs-server (10.0.80.11); Proxmox storage บน pve-node |
+| 08 — cPanel | — | k8s-cp1 (build/deploy); Panel-db (schema import) |
+
+> ทุกไฟล์คู่มือ 01–08 มี label **📍 รันบน:** บอกชื่อ VM และ IP ก่อนทุก code block
+
 ## Base OS
 
 ทุก VM ใช้ **Ubuntu 22.04 LTS** (หรือ Debian 12)
