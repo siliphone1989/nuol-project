@@ -29,33 +29,33 @@ const navItems: NavItem[] = [
   { label: 'Users',          href: '/admin/users',     icon: Users,        adminOnly: true },
 ]
 
-export function Sidebar() {
+function NavLink({ item }: { item: NavItem }) {
   const pathname = usePathname()
+  const active = pathname === item.href || pathname.startsWith(item.href + '/')
+  const Icon = item.icon
+  return (
+    <Link
+      href={item.href}
+      className={cn(
+        'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all',
+        active
+          ? 'bg-blue-600 text-white shadow-sm'
+          : 'text-gray-400 hover:bg-gray-800 hover:text-white',
+      )}
+    >
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="flex-1">{item.label}</span>
+      {active && <ChevronRight className="h-3 w-3 opacity-70" />}
+    </Link>
+  )
+}
+
+export function Sidebar() {
   const { session, clearSession, isAdmin } = useAuthStore()
   const admin = isAdmin()
 
   const userItems = navItems.filter((i) => !i.adminOnly)
   const adminItems = navItems.filter((i) => i.adminOnly)
-
-  function NavLink({ item }: { item: NavItem }) {
-    const active = pathname === item.href || pathname.startsWith(item.href + '/')
-    const Icon = item.icon
-    return (
-      <Link
-        href={item.href}
-        className={cn(
-          'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all',
-          active
-            ? 'bg-blue-600 text-white shadow-sm'
-            : 'text-gray-400 hover:bg-gray-800 hover:text-white',
-        )}
-      >
-        <Icon className="h-4 w-4 shrink-0" />
-        <span className="flex-1">{item.label}</span>
-        {active && <ChevronRight className="h-3 w-3 opacity-70" />}
-      </Link>
-    )
-  }
 
   return (
     <aside className="flex h-screen w-60 flex-col bg-gray-900 text-white">

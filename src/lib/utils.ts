@@ -103,12 +103,6 @@ export function calculateLineItems(
 
 // ─── Resource colour helpers ──────────────────────────────────────────────────
 
-export function usageColor(ratio: number): string {
-  if (ratio >= 0.9) return 'text-red-500'
-  if (ratio >= 0.7) return 'text-yellow-500'
-  return 'text-green-500'
-}
-
 export function usageBarColor(ratio: number): string {
   if (ratio >= 0.9) return 'bg-red-500'
   if (ratio >= 0.7) return 'bg-yellow-500'

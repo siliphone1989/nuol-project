@@ -40,11 +40,6 @@ async function proxmoxFetch<T>(path: string, options: RequestOptions = {}): Prom
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
-    // In production, ensure your CA cert is trusted; disable rejectUnauthorized only in dev.
-    // @ts-expect-error node-fetch option
-    agent: process.env.NODE_ENV === 'development'
-      ? new (await import('https')).Agent({ rejectUnauthorized: false })
-      : undefined,
   })
 
   if (!res.ok) {
@@ -122,7 +117,7 @@ export async function getVMRRDData(
   timeframe: 'hour' | 'day' | 'week' | 'month' | 'year' = 'month',
 ) {
   return proxmoxFetch<Array<{
-    time: number; cpu: number; mem: number
+    time: number; cpu: number | null; mem: number | null
     netin: number; netout: number; diskread: number; diskwrite: number
   }>>(`/nodes/${node}/qemu/${vmid}/rrddata?timeframe=${timeframe}&cf=AVERAGE`)
 }

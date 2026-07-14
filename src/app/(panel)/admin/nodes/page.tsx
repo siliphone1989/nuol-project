@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/Badge'
 import { StatCard } from '@/components/ui/StatCard'
 import { NodeResourceRow } from '@/components/dashboard/NodeResourceRow'
 import { formatPercent, formatGB } from '@/lib/utils'
-import { Server, Cpu, MemoryStick, HardDrive } from 'lucide-react'
+import { Server, Cpu, MemoryStick } from 'lucide-react'
 import type { ProxmoxNode, ProxmoxVM } from '@/types'
 import { NUOL_VMS, NUOL_NODES, VM_IP_MAP, VM_SERVICE_MAP } from '@/lib/mockData'
 
@@ -31,10 +31,19 @@ export default function AdminNodesPage() {
 
   async function refresh() {
     setLoading(true)
-    await new Promise((r) => setTimeout(r, 400))
-    setNodes(NUOL_NODES)
-    setVms(NUOL_VMS)
-    setLoading(false)
+    try {
+      const res = await fetch('/api/admin/cluster/summary')
+      if (res.ok) {
+        const data = await res.json()
+        setNodes(data.nodes ?? NUOL_NODES)
+        setVms(data.vms ?? NUOL_VMS)
+      } else {
+        setNodes(NUOL_NODES)
+        setVms(NUOL_VMS)
+      }
+    } finally {
+      setLoading(false)
+    }
   }
   useEffect(() => { refresh() }, [])
 

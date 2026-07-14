@@ -1,19 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import { getServerUser } from '@/lib/auth'
 import { getNodes } from '@/lib/proxmox'
+import { NUOL_NODES } from '@/lib/mockData'
 
-/**
- * GET /api/nodes
- * Admin only — returns all Proxmox nodes with resource stats.
- *
- * Auth: expects Authorization: Bearer <proxmox-ticket> header
- * (forwarded from the client session).
- */
-export async function GET(req: NextRequest) {
+export async function GET() {
+  const user = await getServerUser()
+  if (!user || user.role !== 'admin')
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
   try {
-    // In production: validate JWT, check role === 'admin'
     const nodes = await getNodes()
     return NextResponse.json({ data: nodes })
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+  } catch (err: unknown) {
+    return NextResponse.json({ data: NUOL_NODES })
   }
 }

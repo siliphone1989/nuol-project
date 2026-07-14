@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getServerUser } from '@/lib/auth'
-import { getClusterResources, getNodes } from '@/lib/proxmox'
+import { getNodes } from '@/lib/proxmox'
 import { NUOL_NODES, NUOL_VMS } from '@/lib/mockData'
 
 export async function GET() {

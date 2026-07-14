@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import {
-  Server, Cpu, MemoryStick, HardDrive,
-  Activity, Users, DollarSign,
+  Server, Cpu, MemoryStick,
+  Activity, DollarSign,
 } from 'lucide-react'
 import { Topbar } from '@/components/layout/Topbar'
 import { StatCard } from '@/components/ui/StatCard'
@@ -11,36 +11,9 @@ import { NodeResourceRow } from '@/components/dashboard/NodeResourceRow'
 import { ClusterResourceChart } from '@/components/dashboard/ClusterResourceChart'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
-import { formatCurrency, formatGB } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
+import { NUOL_NODES } from '@/lib/mockData'
 import type { ProxmoxNode, ClusterSummary } from '@/types'
-
-// ─── Mock data (replace with API calls) ──────────────────────────────────────
-
-const MOCK_NODES: ProxmoxNode[] = [
-  {
-    node: 'pve-node-01', status: 'online',
-    cpu: 0.62, maxcpu: 32, mem: 42949672960, maxmem: 68719476736,
-    disk: 107374182400, maxdisk: 536870912000, uptime: 864000,
-  },
-  {
-    node: 'pve-node-02', status: 'online',
-    cpu: 0.35, maxcpu: 32, mem: 21474836480, maxmem: 68719476736,
-    disk: 53687091200, maxdisk: 536870912000, uptime: 432000,
-  },
-  {
-    node: 'pve-node-03', status: 'offline',
-    cpu: 0, maxcpu: 16, mem: 0, maxmem: 34359738368,
-    disk: 0, maxdisk: 268435456000, uptime: 0,
-  },
-]
-
-const MOCK_SUMMARY: ClusterSummary = {
-  totalNodes: 3,   onlineNodes: 2,
-  totalVMs: 24,    runningVMs: 18,
-  totalCpuCores: 80, usedCpuCores: 31,
-  totalRamGB: 160,   usedRamGB: 60,
-  totalDiskGB: 1280, usedDiskGB: 153,
-}
 
 const MOCK_CHART_DATA = Array.from({ length: 24 }, (_, i) => ({
   time: `${String(i).padStart(2, '0')}:00`,
@@ -55,22 +28,37 @@ const MOCK_TOP_USERS = [
   { name: 'Khamla V.',     email: 'khamla@nuol.edu.la',   vms: 3, spend: 67.8  },
 ]
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+function buildSummary(nodes: ProxmoxNode[], vmCount: number, runningVMs: number): ClusterSummary {
+  return {
+    totalNodes: nodes.length,
+    onlineNodes: nodes.filter((n) => n.status === 'online').length,
+    totalVMs: vmCount,
+    runningVMs,
+    totalCpuCores: nodes.reduce((s, n) => s + n.maxcpu, 0),
+    usedCpuCores: Math.round(nodes.reduce((s, n) => s + n.cpu * n.maxcpu, 0)),
+    totalRamGB: Math.round(nodes.reduce((s, n) => s + n.maxmem, 0) / 1024 ** 3),
+    usedRamGB: Math.round(nodes.reduce((s, n) => s + n.mem, 0) / 1024 ** 3),
+    totalDiskGB: Math.round(nodes.reduce((s, n) => s + n.maxdisk, 0) / 1024 ** 3),
+    usedDiskGB: Math.round(nodes.reduce((s, n) => s + n.disk, 0) / 1024 ** 3),
+  }
+}
 
 export default function AdminDashboardPage() {
-  const [nodes, setNodes] = useState<ProxmoxNode[]>(MOCK_NODES)
-  const [summary, setSummary] = useState<ClusterSummary>(MOCK_SUMMARY)
+  const [nodes, setNodes] = useState<ProxmoxNode[]>(NUOL_NODES)
+  const [summary, setSummary] = useState<ClusterSummary>(() => buildSummary(NUOL_NODES, 20, 18))
   const [loading, setLoading] = useState(false)
 
   async function refresh() {
     setLoading(true)
     try {
-      // Replace with: const res = await fetch('/api/admin/cluster/summary')
-      // const data = await res.json()
-      // setNodes(data.nodes); setSummary(data.summary)
-      await new Promise((r) => setTimeout(r, 600))  // simulate delay
-      setNodes(MOCK_NODES)
-      setSummary(MOCK_SUMMARY)
+      const res = await fetch('/api/admin/cluster/summary')
+      if (res.ok) {
+        const data = await res.json()
+        const liveNodes: ProxmoxNode[] = data.nodes ?? NUOL_NODES
+        const liveVMs = data.vms ?? []
+        setNodes(liveNodes)
+        setSummary(buildSummary(liveNodes, liveVMs.length, liveVMs.filter((v: { status: string }) => v.status === 'running').length))
+      }
     } finally {
       setLoading(false)
     }
