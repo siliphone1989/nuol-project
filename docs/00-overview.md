@@ -10,86 +10,123 @@
 | 10.0.71.0/24 | VLAN 71 | Radius / WiFi |
 | 10.0.80.0/24 | VLAN 80 | Backup |
 
+---
+
 ## VM Inventory
 
 | VM Name | IP | Role |
 |---------|----|------|
-| k8s-cp1 | 10.0.21.11/24 | K8s Control Plane + Services |
-| k8s-cp2 | 10.0.21.12/24 | K8s Control Plane |
-| k8s-cp3 | 10.0.21.13/24 | K8s Control Plane |
-| k8s-w1  | 10.0.21.21/24 | K8s Worker |
-| k8s-w2  | 10.0.21.22/24 | K8s Worker |
-| k8s-w3  | 10.0.21.23/24 | K8s Worker |
-| radius1 | 10.0.71.11/24 | FreeRADIUS Primary |
-| radius2 | 10.0.71.12/24 | FreeRADIUS Secondary |
-| NUOL-db | 10.0.20.41/24 | PostgreSQL — nuol.edu.la |
-| N8n-db  | 10.0.20.42/24 | PostgreSQL — N8N |
-| keycloak-db | 10.0.20.43/24 | PostgreSQL — Keycloak |
-| NRO-db  | 10.0.20.44/24 | PostgreSQL — Foreign clients |
-| Moodle-db | 10.0.20.45/24 | PostgreSQL — Moodle |
-| Panel-db | 10.0.20.46/24 | PostgreSQL — cPanel |
-| edge-proxy1 | 10.0.70.11/24 | HAProxy Active |
-| edge-proxy2 | 10.0.70.12/24 | HAProxy Active |
-| pbs-server | 10.0.80.11/24 | Proxmox Backup Server |
-| Portal-Server | 10.0.70.21/24 | Let's Wi-Fi / Eduroam |
 | dns1-Server | 10.0.21.53/24 | PowerDNS Primary |
 | dns2-Server | 10.0.21.54/24 | PowerDNS Secondary |
+| k8s-cp1 | 10.0.21.11/24 | K8s Control Plane |
+| k8s-cp2 | 10.0.21.12/24 | K8s Control Plane |
+| k8s-cp3 | 10.0.21.13/24 | K8s Control Plane |
+| k8s-w1 | 10.0.21.21/24 | K8s Worker |
+| k8s-w2 | 10.0.21.22/24 | K8s Worker |
+| k8s-w3 | 10.0.21.23/24 | K8s Worker |
+| NUOL-db | 10.0.20.41/24 | PostgreSQL — nuol_db, radius |
+| N8n-db | 10.0.20.42/24 | PostgreSQL — n8n |
+| keycloak-db | 10.0.20.43/24 | PostgreSQL — keycloak |
+| NRO-db | 10.0.20.44/24 | PostgreSQL — nro_db |
+| Moodle-db | 10.0.20.45/24 | PostgreSQL — moodle |
+| Panel-db | 10.0.20.46/24 | PostgreSQL — cpanel_db |
+| radius1 | 10.0.71.11/24 | FreeRADIUS Primary (MASTER) |
+| radius2 | 10.0.71.12/24 | FreeRADIUS Secondary (BACKUP) |
+| edge-proxy1 | 10.0.70.11/24 | HAProxy MASTER |
+| edge-proxy2 | 10.0.70.12/24 | HAProxy BACKUP |
+| Portal-Server | 10.0.70.21/24 | SimpleSAMLphp + Let's Wi-Fi CAT |
+| pbs-server | 10.0.80.11/24 | Proxmox Backup Server + MinIO |
 
-## Virtual IPs
+---
 
-| Name | IP | Tool |
-|------|----|------|
-| k8s-VIP | 10.0.21.100 | kube-vip |
-| MetalLB Pool | 10.0.21.200–220 | MetalLB |
-| HA-Edge-VIP | 10.0.70.100 | Keepalived |
-| HA-Radius-VIP | 10.0.71.20 | Keepalived |
+## Virtual IPs (HA)
+
+| Name | IP | Tool | ใช้โดย |
+|------|----|------|--------|
+| k8s-VIP | 10.0.21.100 | kube-vip | K8s API endpoint |
+| MetalLB Pool | 10.0.21.200–220 | MetalLB | Ingress NGINX External IP |
+| HA-Edge-VIP | 10.0.70.100 | Keepalived | DNS A record ทุก subdomain |
+| HA-Radius-VIP | 10.0.71.20 | Keepalived | Access Point → RADIUS |
+
+---
+
+## Services บน K8s (Ingress NGINX)
+
+| Service | URL | Namespace |
+|---------|-----|-----------|
+| N8N | https://n8n.nuol.edu.la | n8n |
+| Moodle | https://moodle.nuol.edu.la | moodle |
+| Keycloak | https://keycloak.nuol.edu.la | keycloak |
+| Grafana | https://grafana.nuol.edu.la | monitoring |
+| Jaeger | https://jaeger.nuol.edu.la | observability |
+| cPanel | https://panel.nuol.edu.la | cpanel |
+
+---
 
 ## Installation Order
 
 ```
-1. dns1-Server / dns2-Server       ← DNS ต้องพร้อมก่อน
-2. NUOL-db / N8n-db / keycloak-db / NRO-db / Moodle-db / Panel-db
-3. radius1 / radius2
-4. k8s-cp1 / k8s-cp2 / k8s-cp3    ← Control plane
-5. k8s-w1 / k8s-w2 / k8s-w3       ← Workers
-6. edge-proxy1 / edge-proxy2
-7. Portal-Server
-8. pbs-server
-9. Deploy cPanel (Panel-db ต้องพร้อมแล้ว)
+1. docs/01  dns1-Server, dns2-Server          ← DNS ต้องพร้อมก่อนทุกอย่าง
+2. docs/02  NUOL-db, N8n-db, keycloak-db,
+            NRO-db, Moodle-db, Panel-db       ← DB พร้อมก่อน services
+3. docs/03  radius1, radius2                  ← ต้องการ NUOL-db
+4. docs/04  k8s-cp1/2/3 + k8s-w1/2/3         ← K8s cluster + services ทั้งหมด
+5. docs/05  edge-proxy1, edge-proxy2          ← ต้องการ MetalLB IP จาก docs/04
+6. docs/06  Portal-Server + Keycloak          ← ต้องการ K8s + NUOL-db
+7. docs/07  pbs-server                        ← ทำได้ตั้งแต่ต้น (independent)
+8. docs/08  cPanel deploy (บน K8s)            ← ต้องการ Panel-db + K8s
+9. docs/09  Go-Live Checklist
 ```
 
-## สรุป: รันคำสั่งบน VM ไหน
+---
 
-> **หลักการ:** command ที่สร้าง VM รันบน Proxmox node, command ที่ config service รันบน VM นั้น
+## รูปแบบการใช้คู่มือ
 
-| คู่มือ | Command ที่รันบน Proxmox node | Command ที่รันใน VM |
-|--------|-------------------------------|---------------------|
-| 01 — DNS | `pvesh create` (สร้าง VM) | dns1-Server (10.0.21.53), dns2-Server (10.0.21.54) |
-| 02 — DB | `pvesh create` (สร้าง VM) | VM แต่ละตัว (10.0.20.41–46) |
-| 03 — Radius | `pvesh create` (สร้าง VM) | radius1 (10.0.71.11), radius2 (10.0.71.12) |
-| 04 — K8s | `pvesh create` (สร้าง VM) | k8s-cp1 (init), cp2/cp3/w1/w2/w3 (join) |
-| 05 — Edge Proxy | `pvesh create` (สร้าง VM) | edge-proxy1 (10.0.70.11), edge-proxy2 (10.0.70.12) |
-| 06 — Portal | `pvesh create` (สร้าง VM) | Portal-Server (10.0.70.21); Keycloak บน k8s-cp1 |
-| 07 — PBS | `pvesh create` (สร้าง VM) | pbs-server (10.0.80.11); Proxmox storage บน pve-node |
-| 08 — cPanel | — | k8s-cp1 (build/deploy); Panel-db (schema import) |
+ทุกไฟล์ docs/01–08 ใช้รูปแบบเดียวกัน:
 
-> ทุกไฟล์คู่มือ 01–08 มี label **📍 รันบน:** บอกชื่อ VM และ IP ก่อนทุก code block
+1. **`⚙️ กำหนดค่าก่อนเริ่ม`** — รันบล็อกนี้ก่อนเสมอ สร้าง `/root/xxx-vars.env` ด้วยรหัสผ่านสุ่มอัตโนมัติ
+2. **`📍 รันบน: ชื่อ VM (IP)`** — ทุก code block ระบุว่าต้องรันบนเครื่องไหน
+3. **`✅ echo`** — ทุก step มี confirmation echo
+4. **`✅ ตรวจสอบ`** — section สุดท้ายของแต่ละไฟล์ รันหลัง install เสร็จ
+5. **`❗ สรุปค่าที่ต้องบันทึก`** — รายการ secrets ทั้งหมดของ service นั้น
+
+### Pattern การใช้ตัวแปร
+
+```bash
+# Step แรกของทุก guide: สร้างไฟล์ secrets
+cat > /root/xxx-vars.env << EOF
+VAR1="$(openssl rand -base64 24)"
+VAR2="$(openssl rand -hex 16)"
+EOF
+chmod 600 /root/xxx-vars.env
+
+# ทุก Step ถัดไป: source ก่อนรัน
+source /root/xxx-vars.env
+# จากนั้นใช้ ${VAR1} ${VAR2} ในคำสั่งต่างๆ
+```
+
+---
 
 ## Base OS
 
-ทุก VM ใช้ **Ubuntu 22.04 LTS** (หรือ Debian 12)
+- ทุก VM ใช้ **Ubuntu 22.04 LTS** (ยกเว้น pbs-server ใช้ Debian 12 / PBS ISO)
+- Kernel: 5.15 LTS หรือใหม่กว่า
+- ภาษา: `en_US.UTF-8`, timezone: `Asia/Vientiane`
 
-### ❗ ค่าที่ต้องเปลี่ยนก่อนติดตั้ง
+### ตั้งค่า base ทุก VM หลัง install (ทำก่อน Step อื่น)
 
-| ตัวแปร | ค่าตัวอย่าง | ต้องเปลี่ยนเป็น |
-|--------|------------|----------------|
-| `YOUR_DOMAIN` | `nuol.edu.la` | โดเมนจริง |
-| `YOUR_PROXMOX_HOST` | `10.0.21.11` | IP Proxmox จริง |
-| `DB_PASSWORD` | `changeme123` | รหัสผ่านแข็งแรง |
-| `RADIUS_SECRET` | `radiussecret` | secret ระหว่าง AP กับ RADIUS |
-| `JWT_SECRET` | `change-me-jwt` | random string 32+ ตัว |
-| `KEYCLOAK_ADMIN_PASS` | `admin` | รหัสผ่าน Keycloak admin |
-| `MOODLE_ADMIN_PASS` | `admin` | รหัสผ่าน Moodle admin |
+```bash
+timedatectl set-timezone Asia/Vientiane
+timedatectl set-ntp true
+
+# SSH hardening
+sed -i 's/#PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config
+systemctl restart sshd
+
+apt update && apt upgrade -y
+apt install -y curl wget git vim htop ufw
+```
 
 ---
-→ ดูรายละเอียดแต่ละ VM ใน docs/01 ถึง docs/09
+
+→ เริ่มต้นด้วย [docs/01-dns-servers.md](01-dns-servers.md)

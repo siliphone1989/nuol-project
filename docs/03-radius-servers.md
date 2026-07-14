@@ -4,7 +4,31 @@
 |-|---------|---------|
 | IP | 10.0.71.11/24 | 10.0.71.12/24 |
 | HA VIP | 10.0.71.20 (Keepalived) | |
-| Role | Primary (Active) | Secondary (Active-Standby) |
+| Role | Primary (MASTER) | Secondary (BACKUP) |
+
+**ต้องมีก่อน:** NUOL-db (10.0.20.41) พร้อมและมี user `radius_user` แล้ว (docs/02)
+
+---
+
+## ⚙️ กำหนดค่าก่อนเริ่ม
+
+> 📍 **รันบน: `radius1`** — source ไฟล์นี้ทุก step
+
+```bash
+# Copy ค่าจาก /root/db-secrets.env ที่สร้างไว้ใน docs/02 แล้วเพิ่มค่า Radius:
+source /root/db-secrets.env
+
+cat >> /root/radius-vars.env << EOF
+RADIUS_AP_SECRET="$(openssl rand -hex 16)"
+EDUROAM_NRO_SECRET="eduroam-nro-secret-จาก-nro-provider"
+KEEPALIVED_RADIUS_PASS="$(openssl rand -hex 12)"
+EAP_KEY_PASS="$(openssl rand -hex 16)"
+EOF
+chmod 600 /root/radius-vars.env
+cat /root/radius-vars.env
+```
+
+> Copy `/root/radius-vars.env` และ `/root/db-secrets.env` ไปวางบน **radius2** ก่อนเริ่ม
 
 ---
 
@@ -19,7 +43,8 @@ pvesh create /nodes/pve-node-01/qemu \
   --memory 4096 --cores 4 \
   --net0 virtio,bridge=vmbr71 \
   --scsi0 local-lvm:50 \
-  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom
+  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom \
+  --boot order=ide2
 
 # radius2 บน pve-node-02
 pvesh create /nodes/pve-node-02/qemu \
@@ -27,14 +52,17 @@ pvesh create /nodes/pve-node-02/qemu \
   --memory 4096 --cores 4 \
   --net0 virtio,bridge=vmbr71 \
   --scsi0 local-lvm:50 \
-  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom
+  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom \
+  --boot order=ide2
 ```
 
 ---
 
 ## Step 2: Network Config
 
-> 📍 **รันบน: `radius1` (10.0.71.11)** — ทำซ้ำบน radius2 โดยเปลี่ยน IP เป็น 10.0.71.12
+### radius1
+
+> 📍 **รันบน: `radius1` (10.0.71.11)**
 
 ```bash
 cat > /etc/netplan/00-installer-config.yaml << 'EOF'
@@ -43,7 +71,7 @@ network:
   ethernets:
     ens18:
       addresses:
-        - 10.0.71.11/24       # ❗ เปลี่ยนเป็น 10.0.71.12/24 สำหรับ radius2
+        - 10.0.71.11/24
       routes:
         - to: default
           via: 10.0.71.1
@@ -51,38 +79,63 @@ network:
         addresses: [10.0.21.53, 10.0.21.54]
 EOF
 netplan apply
-hostnamectl set-hostname radius1   # หรือ radius2
+hostnamectl set-hostname radius1
+```
+
+### radius2
+
+> 📍 **รันบน: `radius2` (10.0.71.12)**
+
+```bash
+cat > /etc/netplan/00-installer-config.yaml << 'EOF'
+network:
+  version: 2
+  ethernets:
+    ens18:
+      addresses:
+        - 10.0.71.12/24
+      routes:
+        - to: default
+          via: 10.0.71.1
+      nameservers:
+        addresses: [10.0.21.53, 10.0.21.54]
+EOF
+netplan apply
+hostnamectl set-hostname radius2
 ```
 
 ---
 
 ## Step 3: ติดตั้ง FreeRADIUS
 
-> 📍 **รันบน: `radius1` (10.0.71.11)** — ทำซ้ำบน radius2 ด้วย
+> 📍 **รันบน: `radius1` และ `radius2`** — คำสั่งเหมือนกัน
 
 ```bash
-apt update && apt install -y freeradius freeradius-postgresql freeradius-utils \
+apt update && apt install -y \
+  freeradius freeradius-postgresql freeradius-utils \
   postgresql-client keepalived
 
-systemctl enable --now freeradius
+systemctl enable freeradius   # ยังไม่ start — config ก่อน
 ```
 
 ---
 
 ## Step 4: Config FreeRADIUS
 
-### 4.1 ตั้งค่า SQL backend
+> 📍 **รันบน: `radius1`** — ทำครั้งเดียว แล้ว sync ไป radius2 ใน Step 7
 
-> 📍 **รันบน: `radius1` (10.0.71.11)** — ทำซ้ำบน radius2 ด้วย (ไฟล์เดียวกัน)
+### 4.1 SQL Backend
 
 ```bash
-cat > /etc/freeradius/3.0/mods-available/sql << 'EOF'
+source /root/db-secrets.env
+
+cat > /etc/freeradius/3.0/mods-available/sql << EOF
 sql {
     driver = "rlm_sql_postgresql"
-    server = "10.0.20.41"         # NUOL-db IP
+    server = "10.0.20.41"
     port = 5432
-    login = "radius_user"          # ❗ ต้องสร้างใน NUOL-db ก่อน (ดู docs/02)
-    password = "RADIUS_DB_PASS"    # ❗ เปลี่ยน — ต้องตรงกับ NUOL-db
+    login = "radius_user"
+    password = "${RADIUS_DB_PASS}"
     radius_db = "radius"
 
     acct_table1 = "radacct"
@@ -104,52 +157,98 @@ sql {
 }
 EOF
 
-ln -sf /etc/freeradius/3.0/mods-available/sql /etc/freeradius/3.0/mods-enabled/sql
+ln -sf /etc/freeradius/3.0/mods-available/sql \
+       /etc/freeradius/3.0/mods-enabled/sql
 ```
 
-### 4.2 Import FreeRADIUS schema ลง NUOL-db
+### 4.2 Import FreeRADIUS Schema ลง NUOL-db
 
-> 📍 **รันบน: `NUOL-db` (10.0.20.41)** — ทำครั้งเดียว
+> 📍 **รันบน: `radius1`**
 
 ```bash
-sudo -u postgres psql << 'EOSQL'
-CREATE USER radius_user WITH PASSWORD 'RADIUS_DB_PASS';  -- ❗ เปลี่ยน
-CREATE DATABASE radius OWNER radius_user;
-GRANT ALL PRIVILEGES ON DATABASE radius TO radius_user;
-EOSQL
+source /root/db-secrets.env
+cat /usr/share/freeradius/postgresql.sql \
+  | psql -h 10.0.20.41 -U radius_user radius
+echo "✅ FreeRADIUS schema imported"
 ```
 
-> 📍 **รันบน: `radius1` (10.0.71.11)** — copy schema จาก package
+### 4.3 สร้าง Certificate สำหรับ EAP-TLS
+
+> 📍 **รันบน: `radius1`** — สร้างครั้งเดียว แล้ว sync ไป radius2
 
 ```bash
-cat /usr/share/freeradius/postgresql.sql | psql -h 10.0.20.41 -U radius_user radius
+source /root/radius-vars.env
+cd /etc/freeradius/3.0/certs
+
+# CA
+cat > ca.cnf << 'EOF'
+[req]
+default_bits = 4096
+default_md = sha256
+distinguished_name = req_distinguished_name
+x509_extensions = v3_ca
+[req_distinguished_name]
+C = LA
+ST = Vientiane
+O = National University of Laos
+CN = NUOL Root CA
+emailAddress = it@nuol.edu.la
+[v3_ca]
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always,issuer
+basicConstraints = critical,CA:true
+EOF
+
+openssl genrsa -out ca.key 4096
+openssl req -new -x509 -days 3650 -key ca.key -out ca.pem -config ca.cnf -batch
+
+# Server Certificate
+cat > server.cnf << 'EOF'
+[req]
+default_bits = 2048
+default_md = sha256
+distinguished_name = req_distinguished_name
+[req_distinguished_name]
+C = LA
+ST = Vientiane
+O = National University of Laos
+CN = radius.nuol.edu.la
+emailAddress = it@nuol.edu.la
+EOF
+
+openssl genrsa -aes256 -passout pass:${EAP_KEY_PASS} -out server.key 2048
+openssl req -new -key server.key -out server.csr \
+  -config server.cnf -passin pass:${EAP_KEY_PASS} -batch
+openssl x509 -req -days 1825 -CA ca.pem -CAkey ca.key \
+  -CAcreateserial -in server.csr -out server.pem
+
+openssl dhparam -out dh 2048
+
+chown -R freerad:freerad /etc/freeradius/3.0/certs
+chmod 640 /etc/freeradius/3.0/certs/*.key
+echo "✅ Certificates สร้างแล้ว"
 ```
 
-### 4.3 ตั้งค่า EAP-TLS สำหรับ Eduroam
-
-> 📍 **รันบน: `radius1` (10.0.71.11)** — ทำซ้ำบน radius2 (หรือ sync ทีหลัง)
+### 4.4 Config EAP
 
 ```bash
-cat > /etc/freeradius/3.0/mods-available/eap << 'EOF'
+source /root/radius-vars.env
+
+cat > /etc/freeradius/3.0/mods-available/eap << EOF
 eap {
-    default_eap_type = tls
+    default_eap_type = peap
     timer_expire = 60
     ignore_unknown_eap_types = no
-    cisco_accounting_username_bug = no
 
     tls-config tls-common {
-        private_key_password = YOUR_KEY_PASS   # ❗ เปลี่ยน
+        private_key_password = ${EAP_KEY_PASS}
         private_key_file = /etc/freeradius/3.0/certs/server.key
         certificate_file = /etc/freeradius/3.0/certs/server.pem
         ca_file = /etc/freeradius/3.0/certs/ca.pem
         dh_file = /etc/freeradius/3.0/certs/dh
         random_file = /dev/urandom
-
-        cipher_list = "DEFAULT"
+        cipher_list = "DEFAULT:!EXPORT:!LOW:!NULL"
         tls_min_version = "1.2"
-        ocsp {
-            enable = no
-        }
     }
 
     tls {
@@ -164,95 +263,48 @@ eap {
     mschapv2 {}
 }
 EOF
+
+ln -sf /etc/freeradius/3.0/mods-available/eap \
+       /etc/freeradius/3.0/mods-enabled/eap
 ```
 
-### 4.4 สร้าง Certificate สำหรับ EAP
-
-> 📍 **รันบน: `radius1` (10.0.71.11)** — สร้างครั้งเดียว แล้ว sync ไป radius2
+### 4.5 ตั้งค่า Clients (Access Points)
 
 ```bash
-cd /etc/freeradius/3.0/certs
+source /root/radius-vars.env
 
-# สร้าง CA
-cat > ca.cnf << 'EOF'
-[req]
-default_bits = 4096
-default_md = sha256
-distinguished_name = req_distinguished_name
-[req_distinguished_name]
-countryName = LA
-stateOrProvinceName = Vientiane
-organizationName = National University of Laos
-commonName = NUOL Root CA
-emailAddress = it@nuol.edu.la
-EOF
+cat >> /etc/freeradius/3.0/clients.conf << EOF
 
-openssl genrsa -out ca.key 4096
-openssl req -new -x509 -days 3650 -key ca.key -out ca.pem -config ca.cnf
-
-# สร้าง Server Certificate
-cat > server.cnf << 'EOF'
-[req]
-default_bits = 2048
-default_md = sha256
-distinguished_name = req_distinguished_name
-[req_distinguished_name]
-countryName = LA
-stateOrProvinceName = Vientiane
-organizationName = National University of Laos
-commonName = radius.nuol.edu.la   # ❗ เปลี่ยนถ้า hostname ต่างกัน
-emailAddress = it@nuol.edu.la
-EOF
-
-openssl genrsa -out server.key 2048
-openssl req -new -key server.key -out server.csr -config server.cnf
-openssl x509 -req -days 1825 -CA ca.pem -CAkey ca.key \
-  -CAcreateserial -in server.csr -out server.pem
-
-openssl dhparam -out dh 2048
-
-chown -R freerad:freerad /etc/freeradius/3.0/certs
-chmod 640 /etc/freeradius/3.0/certs/*.key
-```
-
-### 4.5 ตั้งค่า clients (Access Points)
-
-> 📍 **รันบน: `radius1` (10.0.71.11)** — ทำซ้ำบน radius2 ด้วย
-
-```bash
-cat >> /etc/freeradius/3.0/clients.conf << 'EOF'
 # NUOL Wireless APs
 client nuol_wifi {
-    ipaddr = 10.0.0.0/8            # ❗ ปรับ subnet ของ AP จริง
-    secret = RADIUS_AP_SECRET      # ❗ เปลี่ยน — ต้องตรงกับที่ตั้งใน AP
+    ipaddr = 10.0.0.0/8
+    secret = ${RADIUS_AP_SECRET}
     shortname = nuol_wifi
-    nas_type = cisco               # ❗ เปลี่ยนตาม vendor AP
+    nas_type = other
 }
 
 # eduroam peer (NRO Federation)
 client eduroam_nro {
     ipaddr = 10.0.71.0/24
-    secret = EDUROAM_NRO_SECRET    # ❗ รับจาก eduroam NRO
+    secret = ${EDUROAM_NRO_SECRET}
     shortname = eduroam_nro
 }
 EOF
 ```
 
-### 4.6 Virtual Server สำหรับ Eduroam
-
-> 📍 **รันบน: `radius1` (10.0.71.11)** — ทำซ้ำบน radius2 ด้วย
+### 4.6 Virtual Server Eduroam
 
 ```bash
 cat > /etc/freeradius/3.0/sites-available/eduroam << 'EOF'
 server eduroam {
     listen {
         type = auth
-        ipaddr = 10.0.71.20        # HA VIP — ทั้ง radius1/2 ใช้ VIP เดียวกัน
+        ipaddr = *
         port = 1812
     }
     listen {
         type = acct
-        ipaddr = 10.0.71.20
+        ipaddr = *
         port = 1813
     }
 
@@ -286,7 +338,11 @@ EOF
 ln -sf /etc/freeradius/3.0/sites-available/eduroam \
        /etc/freeradius/3.0/sites-enabled/eduroam
 
-systemctl restart freeradius
+# ทดสอบ config ก่อน start
+freeradius -XC && echo "✅ Config ถูกต้อง"
+
+systemctl start freeradius
+systemctl status freeradius --no-pager
 ```
 
 ---
@@ -298,7 +354,9 @@ systemctl restart freeradius
 > 📍 **รันบน: `radius1` (10.0.71.11) เท่านั้น**
 
 ```bash
-cat > /etc/keepalived/keepalived.conf << 'EOF'
+source /root/radius-vars.env
+
+cat > /etc/keepalived/keepalived.conf << EOF
 global_defs {
     router_id radius1
     enable_script_security
@@ -311,14 +369,14 @@ vrrp_script chk_radius {
 }
 
 vrrp_instance VI_RADIUS {
-    state MASTER                       # ← MASTER บน radius1
+    state MASTER
     interface ens18
-    virtual_router_id 71               # ❗ ต้องเหมือนกันทั้ง radius1/2
-    priority 100                       # ← 100 บน radius1
+    virtual_router_id 71
+    priority 100
     advert_int 1
     authentication {
         auth_type PASS
-        auth_pass KEEPALIVED_PASS      # ❗ เปลี่ยน — ต้องเหมือนกัน radius1/2
+        auth_pass ${KEEPALIVED_RADIUS_PASS}
     }
     virtual_ipaddress {
         10.0.71.20/24 dev ens18
@@ -330,16 +388,19 @@ vrrp_instance VI_RADIUS {
 EOF
 
 systemctl enable --now keepalived
+ip addr show ens18 | grep 10.0.71.20 && echo "✅ VIP active บน radius1"
 ```
 
 ### radius2 — BACKUP
 
-> 📍 **รันบน: `radius2` (10.0.71.12) เท่านั้น** — เปลี่ยน 3 ค่าจาก config ข้างบน
+> 📍 **รันบน: `radius2` (10.0.71.12) เท่านั้น**
 
 ```bash
-cat > /etc/keepalived/keepalived.conf << 'EOF'
+source /root/radius-vars.env
+
+cat > /etc/keepalived/keepalived.conf << EOF
 global_defs {
-    router_id radius2              # ← เปลี่ยน
+    router_id radius2
     enable_script_security
 }
 
@@ -350,14 +411,14 @@ vrrp_script chk_radius {
 }
 
 vrrp_instance VI_RADIUS {
-    state BACKUP                   # ← เปลี่ยน
+    state BACKUP
     interface ens18
     virtual_router_id 71
-    priority 90                    # ← เปลี่ยน (ต่ำกว่า radius1)
+    priority 90
     advert_int 1
     authentication {
         auth_type PASS
-        auth_pass KEEPALIVED_PASS  # ❗ เหมือนกับ radius1
+        auth_pass ${KEEPALIVED_RADIUS_PASS}
     }
     virtual_ipaddress {
         10.0.71.20/24 dev ens18
@@ -373,58 +434,94 @@ systemctl enable --now keepalived
 
 ---
 
-## Step 6: Sync Config radius1 → radius2
+## Step 6: เพิ่ม Test User สำหรับทดสอบ
 
-> 📍 **รันบน: `radius1` (10.0.71.11)** — ตั้ง cron sync cert ไป radius2
+> 📍 **รันบน: `radius1`**
+
+```bash
+source /root/db-secrets.env
+
+psql -h 10.0.20.41 -U radius_user radius << 'EOSQL'
+INSERT INTO radcheck (username, attribute, op, value)
+VALUES ('testuser', 'Cleartext-Password', ':=', 'testpass123');
+EOSQL
+echo "✅ test user สร้างแล้ว: testuser / testpass123"
+```
+
+---
+
+## Step 7: Sync radius1 → radius2
+
+> 📍 **รันบน: `radius1` (10.0.71.11)** — ตั้ง SSH key และ rsync
 
 ```bash
 # สร้าง SSH key สำหรับ sync
-ssh-keygen -t ed25519 -f /root/.ssh/radius_sync -N ""
+ssh-keygen -t ed25519 -f /root/.ssh/radius_sync -N "" -q
 ssh-copy-id -i /root/.ssh/radius_sync.pub root@10.0.71.12
 
-# cron sync certificates ทุก 5 นาที
+# ทดสอบ sync ครั้งแรก
+rsync -az --delete \
+  -e "ssh -i /root/.ssh/radius_sync" \
+  /etc/freeradius/3.0/ \
+  root@10.0.71.12:/etc/freeradius/3.0/
+
+# ตั้ง cron sync ทุก 5 นาที
 cat > /etc/cron.d/radius-sync << 'EOF'
 */5 * * * * root rsync -az --delete \
   -e "ssh -i /root/.ssh/radius_sync" \
-  /etc/freeradius/3.0/certs/ \
-  root@10.0.71.12:/etc/freeradius/3.0/certs/
+  /etc/freeradius/3.0/ \
+  root@10.0.71.12:/etc/freeradius/3.0/ && \
+  ssh -i /root/.ssh/radius_sync root@10.0.71.12 "systemctl reload freeradius"
 EOF
+
+echo "✅ sync cron ตั้งค่าแล้ว"
+```
+
+> 📍 **รันบน: `radius2`** — start FreeRADIUS หลัง sync ครั้งแรก
+
+```bash
+freeradius -XC && echo "✅ Config OK"
+systemctl enable --now freeradius
 ```
 
 ---
 
 ## ✅ ตรวจสอบ
 
-> 📍 **รันบน: `radius1` หรือ bastion host**
+> 📍 **รันบน: `radius1` หรือ bastion**
 
 ```bash
-# ทดสอบ authentication ผ่าน VIP
-radtest testuser testpass 10.0.71.20 0 RADIUS_AP_SECRET
+source /root/radius-vars.env
 
-# ดู status ทั้งสอง VM
-systemctl status freeradius keepalived
+# ทดสอบ auth ผ่าน VIP
+radtest testuser testpass123 10.0.71.20 0 ${RADIUS_AP_SECRET}
+# ผลที่ต้องเห็น: Received Access-Accept
 
-# ดู VIP — เห็นบน radius1 (MASTER)
+# VIP อยู่บน radius1 (MASTER)
 ip addr show ens18 | grep 10.0.71.20
 
-# ทดสอบ failover — stop radius1 แล้ว VIP ต้องย้ายไป radius2
-# systemctl stop freeradius   ← ทำบน radius1
-# ip addr show ens18           ← ดูบน radius2 ต้องเห็น VIP
+# ทดสอบ failover
+echo "--- หยุด radius1 ---"
+systemctl stop freeradius
+sleep 5
+ssh root@10.0.71.12 "ip addr show ens18 | grep 10.0.71.20"
+# ต้องเห็น VIP ย้ายไป radius2 แล้ว
+systemctl start freeradius
 
 # ดู log
-tail -f /var/log/freeradius/radius.log
+tail -20 /var/log/freeradius/radius.log
 ```
 
 ---
 
-## ❗ ค่าที่ต้องเปลี่ยน
+## ❗ สรุปค่าที่ต้องบันทึก
 
-| ไฟล์ | ค่า | หมายเหตุ |
-|------|-----|---------|
-| `sql` (radius1/2) | `RADIUS_DB_PASS` | ตรงกับ NUOL-db |
-| `clients.conf` (radius1/2) | `RADIUS_AP_SECRET` | ตั้งใน AP ให้ตรงกัน |
-| `clients.conf` (radius1/2) | `EDUROAM_NRO_SECRET` | รับจาก eduroam.org |
-| `keepalived.conf` (radius1) | `KEEPALIVED_PASS` | เหมือนกันทั้ง radius1/2 |
-| `keepalived.conf` (radius2) | `KEEPALIVED_PASS` | เหมือนกันทั้ง radius1/2 |
-| certificates (radius1) | `commonName` | ชื่อ hostname จริง |
-| `eap` (radius1/2) | `YOUR_KEY_PASS` | private key password |
+| ค่า | ใช้ที่ไหน |
+|-----|----------|
+| `RADIUS_DB_PASS` | FreeRADIUS → NUOL-db |
+| `RADIUS_AP_SECRET` | FreeRADIUS clients.conf ↔ Access Points |
+| `EDUROAM_NRO_SECRET` | รับจาก eduroam NRO provider |
+| `KEEPALIVED_RADIUS_PASS` | ต้องเหมือนกัน radius1/2 |
+| `EAP_KEY_PASS` | private key ของ server certificate |
+
+> ค่าทั้งหมดอยู่ใน `/root/radius-vars.env`

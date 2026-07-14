@@ -1,41 +1,66 @@
-# 05 — Edge Proxy (HAProxy + Keepalived Active-Active)
+# 05 — Edge Proxy (HAProxy + Keepalived Active-Standby)
 
 | | edge-proxy1 | edge-proxy2 |
 |-|-------------|-------------|
 | IP | 10.0.70.11/24 | 10.0.70.12/24 |
 | HA VIP | 10.0.70.100 (Keepalived) | |
-| Role | Active (MASTER) | Active (BACKUP) |
-| รับ traffic | HTTP/HTTPS จาก internet | Failover |
+| Role | MASTER | BACKUP |
+
+**ต้องมีก่อน:** K8s Ingress ได้รับ MetalLB IP แล้ว (ได้จาก docs/04 Step 12)
+
+---
+
+## ⚙️ กำหนดค่าก่อนเริ่ม
+
+> 📍 **รันบน: `edge-proxy1`**
+
+```bash
+# ใส่ IP จริงของ Ingress NGINX (จาก kubectl get svc -n ingress-nginx)
+INGRESS_IP="10.0.21.200"   # เปลี่ยนตามค่าจริง
+
+cat > /root/proxy-vars.env << EOF
+INGRESS_IP="${INGRESS_IP}"
+DOMAIN="nuol.edu.la"
+HAPROXY_STATS_PASS="$(openssl rand -base64 16)"
+KEEPALIVED_EDGE_PASS="$(openssl rand -hex 12)"
+EOF
+chmod 600 /root/proxy-vars.env
+cat /root/proxy-vars.env
+
+echo "→ Copy /root/proxy-vars.env ไป edge-proxy2 ด้วย"
+```
 
 ---
 
 ## Step 1: สร้าง VM
 
-> 📍 **รันบน: Proxmox node** (SSH เข้า pve-node-01 / pve-node-02)
+> 📍 **รันบน: Proxmox node** (pve-node-01 / pve-node-02)
 
 ```bash
-# edge-proxy1 บน pve-node-01
 pvesh create /nodes/pve-node-01/qemu \
   --vmid 400 --name edge-proxy1 \
   --memory 4096 --cores 4 \
   --net0 virtio,bridge=vmbr70 \
   --scsi0 local-lvm:50 \
-  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom
+  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom \
+  --boot order=ide2
 
-# edge-proxy2 บน pve-node-02
 pvesh create /nodes/pve-node-02/qemu \
   --vmid 401 --name edge-proxy2 \
   --memory 4096 --cores 4 \
   --net0 virtio,bridge=vmbr70 \
   --scsi0 local-lvm:50 \
-  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom
+  --ide2 local:iso/ubuntu-22.04-server.iso,media=cdrom \
+  --boot order=ide2
 ```
 
 ---
 
-## Step 2: Network
+## Step 2: Network Config
 
-> 📍 **รันบน: `edge-proxy1` (10.0.70.11)** — ทำซ้ำบน edge-proxy2 โดยเปลี่ยน IP เป็น 10.0.70.12
+### edge-proxy1
+
+> 📍 **รันบน: `edge-proxy1` (10.0.70.11)**
 
 ```bash
 cat > /etc/netplan/00-installer-config.yaml << 'EOF'
@@ -44,7 +69,7 @@ network:
   ethernets:
     ens18:
       addresses:
-        - 10.0.70.11/24       # ❗ 10.0.70.12/24 สำหรับ edge-proxy2
+        - 10.0.70.11/24
       routes:
         - to: default
           via: 10.0.70.1
@@ -52,9 +77,34 @@ network:
         addresses: [10.0.21.53, 10.0.21.54]
 EOF
 netplan apply
-hostnamectl set-hostname edge-proxy1   # หรือ edge-proxy2
+hostnamectl set-hostname edge-proxy1
 
-# เปิด IP forwarding
+echo "net.ipv4.ip_nonlocal_bind = 1" >> /etc/sysctl.conf
+echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.conf
+sysctl -p
+```
+
+### edge-proxy2
+
+> 📍 **รันบน: `edge-proxy2` (10.0.70.12)**
+
+```bash
+cat > /etc/netplan/00-installer-config.yaml << 'EOF'
+network:
+  version: 2
+  ethernets:
+    ens18:
+      addresses:
+        - 10.0.70.12/24
+      routes:
+        - to: default
+          via: 10.0.70.1
+      nameservers:
+        addresses: [10.0.21.53, 10.0.21.54]
+EOF
+netplan apply
+hostnamectl set-hostname edge-proxy2
+
 echo "net.ipv4.ip_nonlocal_bind = 1" >> /etc/sysctl.conf
 echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.conf
 sysctl -p
@@ -64,24 +114,25 @@ sysctl -p
 
 ## Step 3: ติดตั้ง HAProxy + Keepalived
 
-> 📍 **รันบน: `edge-proxy1` (10.0.70.11)** — ทำซ้ำบน edge-proxy2 ด้วย
+> 📍 **รันบน: `edge-proxy1` และ `edge-proxy2`** — คำสั่งเหมือนกัน
 
 ```bash
-apt update && apt install -y haproxy keepalived socat
+apt update && apt install -y haproxy keepalived socat certbot
+haproxy -v && echo "✅ HAProxy installed"
 ```
 
 ---
 
 ## Step 4: Config HAProxy
 
-> 📍 **รันบน: `edge-proxy1` (10.0.70.11)** — ทำซ้ำบน edge-proxy2 (เปลี่ยน stats bind IP)
+### edge-proxy1
+
+> 📍 **รันบน: `edge-proxy1` (10.0.70.11)**
 
 ```bash
-# ❗ ต้องรู้ MetalLB IP ของ Ingress NGINX ก่อน
-# ดูจาก k8s-cp1: kubectl get svc -n ingress-nginx ingress-nginx-controller
-# บันทึกค่า EXTERNAL-IP มาใส่แทน 10.0.21.200 ด้านล่าง
+source /root/proxy-vars.env
 
-cat > /etc/haproxy/haproxy.cfg << 'EOF'
+cat > /etc/haproxy/haproxy.cfg << EOF
 global
     log /dev/log local0
     log /dev/log local1 notice
@@ -105,74 +156,58 @@ defaults
     errorfile 400 /etc/haproxy/errors/400.http
     errorfile 503 /etc/haproxy/errors/503.http
 
-# ─── Stats ──────────────────────────────────────────────────────────────────
+# Stats
 listen stats
-    bind 10.0.70.11:9090          # ❗ เปลี่ยน IP ตาม node (10.0.70.12 บน proxy2)
+    bind 10.0.70.11:9090
     stats enable
     stats uri /stats
-    stats realm HAProxy\ Stats
-    stats auth admin:HAPROXY_STATS_PASS   # ❗ เปลี่ยน
+    stats realm HAProxy\\ Stats
+    stats auth admin:${HAPROXY_STATS_PASS}
     stats refresh 10s
 
-# ─── HTTP → HTTPS Redirect ──────────────────────────────────────────────────
+# HTTP → HTTPS redirect
 frontend http_redirect
     bind *:80
-    mode http
-    option forwardfor
     http-request redirect scheme https unless { ssl_fc }
 
-# ─── HTTPS Frontend ─────────────────────────────────────────────────────────
+# HTTPS
 frontend https_front
-    bind *:443 ssl \
-        crt /etc/haproxy/certs/nuol.edu.la.pem \    # ❗ wildcard cert path
+    bind *:443 ssl \\
+        crt /etc/haproxy/certs/${DOMAIN}.pem \\
         alpn h2,http/1.1
-    mode http
     option forwardfor
     http-request set-header X-Forwarded-Proto https
     http-request set-header X-Real-IP %[src]
 
-    # ACL routing ตาม subdomain
-    acl host_panel      hdr(host) -i panel.nuol.edu.la
-    acl host_moodle     hdr(host) -i moodle.nuol.edu.la
-    acl host_keycloak   hdr(host) -i keycloak.nuol.edu.la
-    acl host_n8n        hdr(host) -i n8n.nuol.edu.la
-    acl host_grafana    hdr(host) -i grafana.nuol.edu.la
-    acl host_jaeger     hdr(host) -i jaeger.nuol.edu.la
-    acl host_portal     hdr(host) -i wifi.nuol.edu.la
+    acl host_panel      hdr(host) -i panel.${DOMAIN}
+    acl host_wifi       hdr(host) -i wifi.${DOMAIN}
 
-    use_backend be_panel      if host_panel
-    use_backend be_k8s        if host_moodle
-    use_backend be_k8s        if host_keycloak
-    use_backend be_k8s        if host_n8n
-    use_backend be_k8s        if host_grafana
-    use_backend be_k8s        if host_jaeger
-    use_backend be_portal     if host_portal
+    use_backend be_panel    if host_panel
+    use_backend be_portal   if host_wifi
     default_backend be_k8s
 
-# ─── Backends ───────────────────────────────────────────────────────────────
-# cPanel (Next.js บน K8s)
+# cPanel
 backend be_panel
     mode http
     balance roundrobin
     option httpchk GET /api/auth/login
     http-check expect status 405
-    server panel-k8s 10.0.21.200:443 check ssl verify none   # ❗ MetalLB VIP ของ Ingress
+    server panel-k8s ${INGRESS_IP}:443 check ssl verify none
 
-# K8s Ingress (NGINX via MetalLB)
+# K8s Ingress (Moodle, Keycloak, N8N, Grafana, Jaeger)
 backend be_k8s
     mode http
     balance roundrobin
     option httpchk GET /healthz
-    server k8s-ingress-1 10.0.21.200:443 check ssl verify none   # ❗ MetalLB IP จริง
-    server k8s-ingress-2 10.0.21.201:443 check ssl verify none backup
+    server k8s-ingress ${INGRESS_IP}:443 check ssl verify none
 
-# Portal Server (SimpleSAMLphp / Let's Wi-Fi)
+# Portal (SimpleSAMLphp / WiFi)
 backend be_portal
     mode http
     balance roundrobin
     server portal 10.0.70.21:443 check ssl verify none
 
-# ─── K8s API (TCP passthrough) ───────────────────────────────────────────────
+# K8s API passthrough
 listen k8s_api
     bind *:6443
     mode tcp
@@ -183,48 +218,75 @@ listen k8s_api
     server k8s-cp3 10.0.21.13:6443 check
 EOF
 
-# Validate config
-haproxy -c -f /etc/haproxy/haproxy.cfg
+haproxy -c -f /etc/haproxy/haproxy.cfg && echo "✅ HAProxy config valid"
+```
 
-systemctl enable --now haproxy
+### edge-proxy2
+
+> 📍 **รันบน: `edge-proxy2` (10.0.70.12)** — copy config จาก proxy1
+
+```bash
+source /root/proxy-vars.env
+
+scp root@10.0.70.11:/etc/haproxy/haproxy.cfg /etc/haproxy/haproxy.cfg
+sed -i 's/bind 10.0.70.11:9090/bind 10.0.70.12:9090/' /etc/haproxy/haproxy.cfg
+
+haproxy -c -f /etc/haproxy/haproxy.cfg && echo "✅ HAProxy config valid"
 ```
 
 ---
 
-## Step 5: ตั้งค่า TLS Certificate
+## Step 5: TLS Certificate (Wildcard)
 
-> 📍 **รันบน: `edge-proxy1` (10.0.70.11)** — แล้ว copy ไป edge-proxy2
+> 📍 **รันบน: `edge-proxy1`** — แล้ว copy ไป proxy2
 
 ```bash
-apt install -y certbot
+source /root/proxy-vars.env
 
-# Wildcard cert สำหรับ *.nuol.edu.la (ใช้ DNS-01 challenge)
+# ขอ wildcard cert (DNS-01 challenge)
+# ระหว่างรัน certbot จะถามให้เพิ่ม TXT record ที่ domain registrar
 certbot certonly \
   --manual \
   --preferred-challenges dns \
-  -d "*.nuol.edu.la" \               # ❗ เปลี่ยน domain
-  -d "nuol.edu.la" \
-  --email it@nuol.edu.la \            # ❗ เปลี่ยน
+  -d "*.${DOMAIN}" \
+  -d "${DOMAIN}" \
+  --email "it@${DOMAIN}" \
   --agree-tos
 
-# รวม cert ให้ HAProxy ใช้
+# รวม cert ให้ HAProxy
 mkdir -p /etc/haproxy/certs
-cat /etc/letsencrypt/live/nuol.edu.la/fullchain.pem \
-    /etc/letsencrypt/live/nuol.edu.la/privkey.pem \
-    > /etc/haproxy/certs/nuol.edu.la.pem
-chmod 600 /etc/haproxy/certs/nuol.edu.la.pem
+cat /etc/letsencrypt/live/${DOMAIN}/fullchain.pem \
+    /etc/letsencrypt/live/${DOMAIN}/privkey.pem \
+    > /etc/haproxy/certs/${DOMAIN}.pem
+chmod 600 /etc/haproxy/certs/${DOMAIN}.pem
 
-# Auto-renew + reload HAProxy
-cat > /etc/cron.d/certbot-haproxy << 'EOF'
-0 3 * * * root certbot renew --quiet && \
-  cat /etc/letsencrypt/live/nuol.edu.la/fullchain.pem \
-      /etc/letsencrypt/live/nuol.edu.la/privkey.pem \
-      > /etc/haproxy/certs/nuol.edu.la.pem && \
-  systemctl reload haproxy
+# Auto-renew + reload
+cat > /etc/cron.d/certbot-haproxy << EOF
+0 3 * * * root certbot renew --quiet && \\
+  cat /etc/letsencrypt/live/${DOMAIN}/fullchain.pem \\
+      /etc/letsencrypt/live/${DOMAIN}/privkey.pem \\
+      > /etc/haproxy/certs/${DOMAIN}.pem && \\
+  systemctl reload haproxy && \\
+  scp /etc/haproxy/certs/${DOMAIN}.pem root@10.0.70.12:/etc/haproxy/certs/${DOMAIN}.pem && \\
+  ssh root@10.0.70.12 systemctl reload haproxy
 EOF
 
-# Copy cert ไป edge-proxy2
-scp /etc/haproxy/certs/nuol.edu.la.pem root@10.0.70.12:/etc/haproxy/certs/nuol.edu.la.pem
+# Copy cert ไป proxy2 ก่อน start
+mkdir -p /etc/haproxy/certs
+scp /etc/haproxy/certs/${DOMAIN}.pem \
+    root@10.0.70.12:/etc/haproxy/certs/${DOMAIN}.pem
+
+# Start
+systemctl enable --now haproxy
+echo "✅ HAProxy proxy1 running"
+```
+
+> 📍 **รันบน: `edge-proxy2`**
+
+```bash
+mkdir -p /etc/haproxy/certs   # cert ถูก copy มาแล้วใน step ข้างบน
+systemctl enable --now haproxy
+echo "✅ HAProxy proxy2 running"
 ```
 
 ---
@@ -236,7 +298,9 @@ scp /etc/haproxy/certs/nuol.edu.la.pem root@10.0.70.12:/etc/haproxy/certs/nuol.e
 > 📍 **รันบน: `edge-proxy1` (10.0.70.11) เท่านั้น**
 
 ```bash
-cat > /etc/keepalived/keepalived.conf << 'EOF'
+source /root/proxy-vars.env
+
+cat > /etc/keepalived/keepalived.conf << EOF
 global_defs {
     router_id edge-proxy1
     enable_script_security
@@ -249,62 +313,14 @@ vrrp_script chk_haproxy {
 }
 
 vrrp_instance VI_EDGE {
-    state MASTER                       # ← MASTER บน edge-proxy1
-    interface ens18
-    virtual_router_id 70               # ❗ ต้องเหมือนกันทั้งคู่
-    priority 100                       # ← 100 บน edge-proxy1
-    advert_int 1
-    authentication {
-        auth_type PASS
-        auth_pass KEEPALIVED_EDGE_PASS # ❗ เปลี่ยน — เหมือนกันทั้งคู่
-    }
-    virtual_ipaddress {
-        10.0.70.100/24 dev ens18       # HA-edge-proxy-VIP
-    }
-    track_script {
-        chk_haproxy
-    }
-    notify_master "/etc/keepalived/notify.sh MASTER"
-    notify_backup "/etc/keepalived/notify.sh BACKUP"
-}
-EOF
-
-cat > /etc/keepalived/notify.sh << 'EOF'
-#!/bin/bash
-STATE=$1
-logger "Keepalived: edge-proxy transitioned to $STATE"
-EOF
-chmod +x /etc/keepalived/notify.sh
-
-systemctl enable --now keepalived
-```
-
-### edge-proxy2 — BACKUP
-
-> 📍 **รันบน: `edge-proxy2` (10.0.70.12) เท่านั้น** — เปลี่ยน 3 ค่าจาก config ข้างบน
-
-```bash
-cat > /etc/keepalived/keepalived.conf << 'EOF'
-global_defs {
-    router_id edge-proxy2              # ← เปลี่ยน
-    enable_script_security
-}
-
-vrrp_script chk_haproxy {
-    script "systemctl is-active haproxy"
-    interval 3
-    weight -20
-}
-
-vrrp_instance VI_EDGE {
-    state BACKUP                       # ← เปลี่ยน
+    state MASTER
     interface ens18
     virtual_router_id 70
-    priority 90                        # ← เปลี่ยน (ต่ำกว่า proxy1)
+    priority 100
     advert_int 1
     authentication {
         auth_type PASS
-        auth_pass KEEPALIVED_EDGE_PASS # ❗ เหมือนกับ edge-proxy1
+        auth_pass ${KEEPALIVED_EDGE_PASS}
     }
     virtual_ipaddress {
         10.0.70.100/24 dev ens18
@@ -316,21 +332,66 @@ vrrp_instance VI_EDGE {
 EOF
 
 systemctl enable --now keepalived
+sleep 3
+ip addr show ens18 | grep 10.0.70.100 && echo "✅ VIP active บน proxy1"
+```
+
+### edge-proxy2 — BACKUP
+
+> 📍 **รันบน: `edge-proxy2` (10.0.70.12) เท่านั้น**
+
+```bash
+source /root/proxy-vars.env
+
+cat > /etc/keepalived/keepalived.conf << EOF
+global_defs {
+    router_id edge-proxy2
+    enable_script_security
+}
+
+vrrp_script chk_haproxy {
+    script "systemctl is-active haproxy"
+    interval 3
+    weight -20
+}
+
+vrrp_instance VI_EDGE {
+    state BACKUP
+    interface ens18
+    virtual_router_id 70
+    priority 90
+    advert_int 1
+    authentication {
+        auth_type PASS
+        auth_pass ${KEEPALIVED_EDGE_PASS}
+    }
+    virtual_ipaddress {
+        10.0.70.100/24 dev ens18
+    }
+    track_script {
+        chk_haproxy
+    }
+}
+EOF
+
+systemctl enable --now keepalived
+echo "✅ Keepalived proxy2 (BACKUP) running"
 ```
 
 ---
 
-## Step 7: ตั้งค่า Firewall
+## Step 7: Firewall
 
-> 📍 **รันบน: `edge-proxy1` และ `edge-proxy2`** — ทำทั้งสองเครื่อง
+> 📍 **รันบน: `edge-proxy1` และ `edge-proxy2`**
 
 ```bash
-ufw allow 80/tcp comment "HTTP"
-ufw allow 443/tcp comment "HTTPS"
-ufw allow 6443/tcp comment "K8s API"
+ufw allow 80/tcp    comment "HTTP"
+ufw allow 443/tcp   comment "HTTPS"
+ufw allow 6443/tcp  comment "K8s API"
 ufw allow from 10.0.70.0/24 to any port 9090 comment "HAProxy stats"
-ufw allow from 10.0.0.0/8 to any comment "Internal"
-ufw enable
+ufw allow from 10.0.0.0/8   to any comment "Internal"
+ufw --force enable
+ufw status
 ```
 
 ---
@@ -340,31 +401,38 @@ ufw enable
 > 📍 **รันบน: `edge-proxy1` หรือ bastion**
 
 ```bash
-# ดู HAProxy status
-echo "show stat" | socat stdio /run/haproxy/admin.sock | cut -d',' -f1,2,18,19
+source /root/proxy-vars.env
 
-# ดู VIP — เห็นบน edge-proxy1 (MASTER)
+# Backend status
+echo "show stat" | socat stdio /run/haproxy/admin.sock \
+  | awk -F, 'NR>1 && $1!="#" {print $1,$2,$18}' | column -t
+
+# VIP บน proxy1
 ip addr show ens18 | grep 10.0.70.100
 
-# ทดสอบ routing ผ่าน VIP
-curl -k https://10.0.70.100/ -H "Host: panel.nuol.edu.la"
-curl -k https://panel.nuol.edu.la/
+# ทดสอบ HTTPS routing
+curl -sk https://10.0.70.100/ -H "Host: panel.${DOMAIN}" \
+  -o /dev/null -w "HTTP %{http_code}\n"
 
 # ทดสอบ failover
-# systemctl stop haproxy   ← ทำบน edge-proxy1
-# ip addr show ens18        ← ดูบน edge-proxy2 ต้องเห็น VIP
+systemctl stop haproxy
+sleep 5
+ssh root@10.0.70.12 "ip addr show ens18 | grep 10.0.70.100"
+# ต้องเห็น VIP ย้ายมา proxy2
+systemctl start haproxy
+
+# Stats
+curl -s "http://10.0.70.11:9090/stats" \
+  -u "admin:${HAPROXY_STATS_PASS}" | grep -c "UP"
 ```
 
 ---
 
-## ❗ ค่าที่ต้องเปลี่ยน
+## ❗ สรุปค่าที่ต้องบันทึก
 
-| ไฟล์ | ค่า | หมายเหตุ |
-|------|-----|---------|
-| `haproxy.cfg` (proxy1/2) | `10.0.21.200` | MetalLB IP จริง — ดูจาก `kubectl get svc -n ingress-nginx` |
-| `haproxy.cfg` (proxy1/2) | `HAPROXY_STATS_PASS` | password สำหรับ /stats |
-| `haproxy.cfg` (proxy1) | `bind 10.0.70.11:9090` | IP ของ proxy1 |
-| `haproxy.cfg` (proxy2) | `bind 10.0.70.12:9090` | IP ของ proxy2 |
-| `keepalived.conf` (proxy1) | `KEEPALIVED_EDGE_PASS` | เหมือนกันทั้ง proxy1/2 |
-| `keepalived.conf` (proxy2) | `KEEPALIVED_EDGE_PASS` | เหมือนกันทั้ง proxy1/2 |
-| certs | `/etc/haproxy/certs/nuol.edu.la.pem` | path ของ cert จริง |
+| ค่า | ที่อยู่ | หมายเหตุ |
+|-----|---------|---------|
+| `INGRESS_IP` | `/root/proxy-vars.env` | ได้จาก docs/04 Step 12 |
+| `HAPROXY_STATS_PASS` | `/root/proxy-vars.env` | ใช้ login /stats |
+| `KEEPALIVED_EDGE_PASS` | `/root/proxy-vars.env` | ต้องเหมือนกัน proxy1/2 |
+| cert | `/etc/haproxy/certs/${DOMAIN}.pem` | sync ไป proxy2 อัตโนมัติผ่าน cron |
