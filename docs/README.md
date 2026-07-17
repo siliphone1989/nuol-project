@@ -11,7 +11,7 @@
 | 1 | Infrastructure Blueprint | Requirement, Physical Server, Rack, UPS, Network, VLAN Design | [phase-01](phase-01-infrastructure/) |
 | 2 | DNS | Internal DNS, External DNS, Split DNS | [phase-02](phase-02-dns/README.md) |
 | 3 | PKI | Offline Root CA, Intermediate CA, Server CA, Client CA — แยก NUOL WiFi / eduroam | [phase-03](phase-03-pki/README.md) |
-| 4 | Proxmox | Cluster, Storage, Ceph, HA, Backup | [phase-04](phase-04-proxmox/README.md) |
+| 4 | Proxmox | Cluster, Storage, Ceph, HA, Backup + [ขั้นตอนติดตั้ง VM ทุกตัว](phase-04-proxmox/vm-installation.md) | [phase-04](phase-04-proxmox/README.md) |
 | 5 | Kubernetes | Ubuntu, containerd, kubeadm, CNI, CoreDNS, Metrics, MetalLB | [phase-05](phase-05-kubernetes/README.md) |
 | 6 | Storage | Longhorn, CSI, Snapshot, Backup | [phase-06](phase-06-storage/README.md) |
 | 7 | Ingress | NGINX, HAProxy, Keepalived | [phase-07](phase-07-ingress/README.md) |

@@ -157,6 +157,8 @@ echo "✅ Phase 4 ผ่าน"
 - [ ] Ceph HEALTH_OK, replica 3, ทดสอบดับ 1 node แล้ว I/O ไม่หยุด
 - [ ] HA + start order + anti-affinity ครบ
 - [ ] Backup ไป PBS สำเร็จ และ **restore ทดสอบผ่านแล้ว**
-- [ ] สร้าง VM ตาม IP plan (dns, ca, ldap ฯลฯ) ย้ายจากเครื่องชั่วคราว (ถ้ามี)
+- [ ] สร้าง VM ทั้งหมดตามคู่มือ **[ขั้นตอนการติดตั้ง VM ทุกตัว](vm-installation.md)**
+      (template, spec, VLAN, base config, start order, HA)
 
-→ ต่อไป: [Phase 5 — Kubernetes](../phase-05-kubernetes/README.md)
+→ ต่อไป: [ขั้นตอนการติดตั้ง VM ทุกตัว](vm-installation.md) แล้วจึง
+[Phase 5 — Kubernetes](../phase-05-kubernetes/README.md)
