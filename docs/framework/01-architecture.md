@@ -8,22 +8,31 @@ explains how to substitute your own.
 ## Layer model
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  Services            Moodle · n8n · Keycloak · Grafana ·    │
-│  (on Kubernetes)     Jaeger · OHEIF Control Panel           │
-├─────────────────────────────────────────────────────────────┤
-│  Application         Kubernetes — 3× control plane +        │
-│  Platform            workers, kube-vip, MetalLB, Ingress    │
-├──────────────────────────────┬──────────────────────────────┤
-│  Identity & WiFi             │  Data                        │
-│  Keycloak · FreeRADIUS HA ·  │  PostgreSQL                  │
-│  SimpleSAMLphp portal        │  (one VM per service DB)     │
-├──────────────────────────────┴──────────────────────────────┤
-│  Core Network        PowerDNS ×2 · HAProxy+Keepalived ×2    │
-├─────────────────────────────────────────────────────────────┤
-│  Virtualization      Proxmox VE cluster ·                   │
-│  & Backup            Proxmox Backup Server · MinIO          │
-└─────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│  AI Operations       Master Agent + specialized agents       │
+├──────────────────────────────────────────────────────────────┤
+│  Applications        Moodle · Nextcloud · GitLab · Wiki ·    │
+│  (on Kubernetes)     Helpdesk · OHEIF Control Panel          │
+├──────────────────────────────────────────────────────────────┤
+│  Observability &     Prometheus · Grafana · Loki · Tempo ·   │
+│  Security            Alertmanager · Vault · OPA              │
+├──────────────────────────────────────────────────────────────┤
+│  Platform            Kubernetes (kubeadm, 3× control plane)  │
+│                      Cilium · MetalLB · Longhorn · Ingress   │
+│                      GitOps: GitHub → ArgoCD → Helm          │
+├──────────────────────────────┬───────────────────────────────┤
+│  Identity & WiFi             │  Data                         │
+│  Google Workspace → Keycloak │  PostgreSQL                   │
+│  → LDAP → FreeRADIUS →       │  (one VM per service DB)      │
+│  Shibboleth → eduGAIN        │                               │
+├──────────────────────────────┴───────────────────────────────┤
+│  Core Network & PKI  BIND ×2 (split DNS) · HAProxy+          │
+│                      Keepalived ×2 · Root→Intermediate→      │
+│                      Server/WiFi/eduroam CA                  │
+├──────────────────────────────────────────────────────────────┤
+│  Virtualization      Proxmox VE cluster + Ceph ·             │
+│  & Backup            Proxmox Backup Server · MinIO · Velero  │
+└──────────────────────────────────────────────────────────────┘
 ```
 
 ## Design decisions
@@ -37,15 +46,20 @@ installs so that every component can be rebuilt from its guide.
 
 ### Network segmentation by VLAN
 
-Services are isolated into subnets by function (reference values):
+Services are isolated into subnets by function. The rule is
+**VLAN NN → 10.0.NN.0/24**:
 
-| Subnet | VLAN | Purpose |
-|--------|------|---------|
-| 10.0.20.0/24 | 20 | Databases |
-| 10.0.21.0/24 | 21 | Kubernetes / core |
-| 10.0.70.0/24 | 70 | Edge / portal |
-| 10.0.71.0/24 | 71 | RADIUS / WiFi |
-| 10.0.80.0/24 | 80 | Backup |
+| VLAN | Subnet | Purpose |
+|------|--------|---------|
+| 10 | 10.0.10.0/24 | Management (BMC, PVE, jump host) |
+| 20 | 10.0.20.0/24 | Server (DNS, CA, LDAP, DB, identity) |
+| 30 | 10.0.30.0/24 | Storage (Ceph) |
+| 40 | 10.0.40.0/24 | Kubernetes |
+| 50 | 10.0.50.0/24 | WiFi (SSID NUOL-WiFi) |
+| 60 | 10.0.60.0/24 | eduroam (SSID eduroam) |
+| 70 | 10.0.70.0/24 | DMZ (edge load balancers) |
+| 80 | 10.0.80.0/24 | Monitoring |
+| 90 | 10.0.90.0/24 | Backup |
 
 Databases are never exposed outside their VLAN; only the edge proxies face
 users.
@@ -54,7 +68,7 @@ users.
 
 Every critical path has a redundant pair and a virtual IP:
 
-- **DNS** — PowerDNS primary/secondary.
+- **DNS** — BIND primary/secondary with split views.
 - **Edge** — HAProxy ×2 with a Keepalived VIP; all public DNS records point
   at the VIP.
 - **WiFi auth** — FreeRADIUS ×2 with a Keepalived VIP; access points target
@@ -74,12 +88,12 @@ restore trivial; and a cluster rebuild never threatens data.
 
 ### Identity as the integration point
 
-Keycloak is the single source of authentication (OIDC/SAML) for every web
-service. FreeRADIUS (backed by the institutional database) authenticates
-campus WiFi. The SimpleSAMLphp portal handles device onboarding. Because
-identity is standards-based, institutions running OHEIF-LAOS can later
-federate — the technical basis for eduroam-style roaming between Lao
-universities.
+OpenLDAP is the source of truth for accounts; Keycloak federates it as the
+single SSO (OIDC/SAML) for every web service, with Google Workspace as an
+upstream login option. FreeRADIUS (against the same LDAP) authenticates
+campus WiFi on two strictly separated SSIDs — NUOL-WiFi and eduroam, each
+with its own CA chain, policy, and realm. Shibboleth IdP exposes the same
+identities to the eduGAIN federation, so students and staff roam globally.
 
 ### Stateless, rebuildable services on Kubernetes
 
@@ -103,18 +117,17 @@ dashboards, and VM lifecycle management through the Proxmox API. It runs on
 the cluster like any other service, with its own PostgreSQL database
 (`schema.sql`).
 
-## Installation dependency graph
+## Installation order
+
+Installation follows the 17-phase roadmap (v1.0):
 
 ```
-01 DNS ──► 02 Databases ──► 03 RADIUS
-              │
-              ├──► 04 Kubernetes ──► 05 Edge proxy
-              │        │
-              │        ├──► 06 Identity portal
-              │        └──► 08 Control panel
-              └──────────────────────────┘
-07 Backup (independent — do any time)
-09 Go-live checklist (last)
+Phase 0  Foundation → Phase 1 Blueprint → Phase 2 DNS ∥ Phase 3 PKI
+  → Phase 4 Proxmox → Phase 5 Kubernetes → Phase 6 Storage
+  → Phase 7 Ingress → Phase 8 GitOps → Phase 9 Monitoring
+  → Phase 10 Identity → Phase 11 WiFi → Phase 12 Applications
+  → Phase 13 Security → Phase 14 Backup → Phase 15 AI
+  → Phase 16 Operations (ongoing)
 ```
 
-Full inventory and conventions: [../00-overview.md](../00-overview.md).
+Full index, dependency graph, and conventions: [../README.md](../README.md).

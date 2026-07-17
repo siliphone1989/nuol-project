@@ -6,9 +6,9 @@ panel features, translations, and reports from real deployments.
 
 ## Ways to contribute
 
-- **Deployment feedback** — you followed the guides at your institution and
-  something was wrong, unclear, or missing. Open an issue with the guide
-  number (e.g. `docs/03`), the step, and what happened.
+- **Deployment feedback** — you followed the roadmap at your institution and
+  something was wrong, unclear, or missing. Open an issue with the phase
+  number (e.g. `phase-03`), the step, and what happened.
 - **Guide improvements** — corrections, hardening, version bumps. Keep the
   established guide format (see below).
 - **Control panel** — bug fixes and features for the Next.js app in `src/`.
@@ -18,15 +18,19 @@ panel features, translations, and reports from real deployments.
 
 ## Guide format rules
 
-All installation guides in `docs/01`–`08` follow the same conventions —
-keep them when editing:
+All installation guides in the phase roadmap (`docs/phase-02` onward)
+follow the Documentation Standard defined in
+[Phase 0 Volume 01](docs/phase-00-foundation/volume-01.md) — keep it
+when editing:
 
-1. A **`⚙️ กำหนดค่าก่อนเริ่ม`** block first, generating `/root/xxx-vars.env`
+1. A **Prerequisites** section stating which phases/steps must be done first.
+2. A **`⚙️ กำหนดค่าก่อนเริ่ม`** block first, generating `/root/xxx-vars.env`
    with random secrets (`openssl rand …`), `chmod 600`.
-2. Every code block labeled **`📍 รันบน: <VM name> (<IP>)`**.
-3. Every step ends with a **`✅ echo`** confirmation.
-4. A final **`✅ ตรวจสอบ`** verification section.
-5. A closing **`❗ สรุปค่าที่ต้องบันทึก`** list of secrets to record.
+3. Every code block labeled **`📍 รันบน: <VM name> (<IP>)`**.
+4. Every step ends with a **`✅ echo`** confirmation.
+5. A final **`✅ ตรวจสอบ`** verification section.
+6. A closing **`❗ สรุปค่าที่ต้องบันทึก`** list of secrets to record.
+7. A phase-closing **checklist** that gates the next phase.
 
 Never commit real passwords, keys, or institution-specific secrets —
 guides must only ever generate secrets at install time.

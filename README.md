@@ -14,73 +14,72 @@ open-source software — designed for the realities of institutions in Lao PDR:
 limited budgets, small IT teams, and the need to own and operate everything
 on-premises.
 
-It packages a production-grade stack — virtualization, DNS, identity,
-campus WiFi authentication, an HA Kubernetes platform, LMS, workflow
-automation, monitoring, and backups — as a set of step-by-step installation
-guides plus a self-service management panel, so that a small team can deploy
-and operate the whole platform without vendor lock-in or licensing costs.
+It packages a production-grade stack — virtualization, DNS, PKI, identity
+federation (eduroam / eduGAIN), an HA Kubernetes platform, GitOps, LMS,
+collaboration tools, monitoring, security, backups, and AI-assisted
+operations — as a phased installation roadmap, so that a small team can
+deploy and operate the whole platform without vendor lock-in or licensing
+costs.
 
 The **National University of Laos (NUOL)** deployment is the reference
 implementation of this framework.
 
-## Architecture
+## 📍 Installation Roadmap (Version 1.0)
 
-The framework is organized in layers, each fully open source:
+การติดตั้งทั้งหมดแบ่งเป็น **17 Phase** — เริ่มที่
+[docs/README.md](docs/README.md)
 
-| Layer | Components | Guides |
-|-------|-----------|--------|
-| Virtualization & Backup | Proxmox VE, Proxmox Backup Server, MinIO | [docs/07](docs/07-pbs-backup.md) |
-| Core Network | PowerDNS (primary/secondary), HAProxy + Keepalived edge (HA VIPs) | [docs/01](docs/01-dns-servers.md), [docs/05](docs/05-edge-proxy.md) |
-| Data | PostgreSQL (one VM per service database) | [docs/02](docs/02-databases.md) |
-| Identity & WiFi | Keycloak (SSO/OIDC/SAML), FreeRADIUS HA pair, SimpleSAMLphp portal, eduroam-style onboarding | [docs/03](docs/03-radius-servers.md), [docs/06](docs/06-portal-server.md) |
-| Application Platform | Kubernetes (3 control planes + workers, kube-vip, MetalLB, Ingress NGINX) | [docs/04](docs/04-kubernetes.md) |
-| Services | Moodle (LMS), n8n (automation), Grafana + Jaeger (observability) | [docs/04](docs/04-kubernetes.md) |
-| Management | OHEIF Control Panel (Next.js + PostgreSQL + Proxmox API) — this repository's `src/` | [docs/08](docs/08-cpanel.md) |
+| Phase | หัวข้อ |
+|-------|--------|
+| 0 | [Project Foundation](docs/phase-00-foundation/volume-01.md) — Vision, Standards, Naming, Repo, Versioning |
+| 1 | [Infrastructure Blueprint](docs/phase-01-infrastructure/) — Requirement, Server, Rack, UPS, Network, VLAN |
+| 2 | [DNS](docs/phase-02-dns/README.md) — Internal / External / Split |
+| 3 | [PKI](docs/phase-03-pki/README.md) — Offline Root CA → Intermediate → Server/Client CA (แยก NUOL WiFi / eduroam) |
+| 4 | [Proxmox](docs/phase-04-proxmox/README.md) — Cluster, Storage, Ceph, HA, Backup |
+| 5 | [Kubernetes](docs/phase-05-kubernetes/README.md) — kubeadm, containerd, CNI, CoreDNS, Metrics, MetalLB |
+| 6 | [Storage](docs/phase-06-storage/README.md) — Longhorn, CSI, Snapshot, Backup |
+| 7 | [Ingress](docs/phase-07-ingress/README.md) — NGINX, HAProxy, Keepalived |
+| 8 | [GitOps](docs/phase-08-gitops/README.md) — GitHub → ArgoCD → Helm → Kubernetes |
+| 9 | [Monitoring](docs/phase-09-monitoring/README.md) — Prometheus, Grafana, Loki, Tempo, Alertmanager |
+| 10 | [Identity](docs/phase-10-identity/README.md) — Google Workspace → Keycloak → LDAP → FreeRADIUS → Shibboleth → eduGAIN |
+| 11 | [WiFi](docs/phase-11-wifi/README.md) — NUOL-WiFi + eduroam (EAP-TTLS/TLS, แยก Cert/Policy/Realm) |
+| 12 | [Applications](docs/phase-12-applications/README.md) — Moodle, Nextcloud, GitLab, Wiki, Helpdesk |
+| 13 | [Security](docs/phase-13-security/README.md) — Vault, OPA, RBAC, Network Policy, Audit |
+| 14 | [Backup](docs/phase-14-backup/README.md) — Velero, Database, Longhorn, Git |
+| 15 | [AI](docs/phase-15-ai/README.md) — Master Agent + Specialized Agents |
+| 16 | [Operations](docs/phase-16-operations/README.md) — Runbook, SOP, Incident, Maintenance, Upgrade |
 
-See [docs/framework/01-architecture.md](docs/framework/01-architecture.md) for
-the full architecture description and design rationale.
+## VLAN Design
+
+```
+VLAN 10  Management      VLAN 50  WiFi          VLAN 80  Monitoring
+VLAN 20  Server          VLAN 60  eduroam       VLAN 90  Backup
+VLAN 30  Storage         VLAN 70  DMZ
+VLAN 40  Kubernetes
+```
+
+กติกา IP: **VLAN NN → 10.0.NN.0/24** — รายละเอียดใน
+[Phase 1 Chapter 6](docs/phase-01-infrastructure/chapter-06-vlan-design.md)
 
 ## Repository layout
 
 ```
-docs/                  Step-by-step installation guides (deploy in order 01 → 09)
-docs/framework/        Framework charter, architecture, and adoption guide
-src/                   OHEIF Control Panel — self-service management web app
-schema.sql             Control panel database schema
-Dockerfile,
-docker-compose.yml     Container build/deploy for the control panel
+docs/
+├── README.md                  Installation Roadmap v1.0 (index)
+├── phase-00 … phase-16/       เอกสารติดตั้งตาม Phase
+├── framework/                 Charter, Architecture, Adoption Guide
+└── legacy/                    เอกสารก่อน v1.0 (อ้างอิงเท่านั้น)
+src/                           OHEIF Control Panel (Next.js) — deploy ใน Phase 12
+schema.sql                     Control panel database schema
 ```
 
-## Getting started
-
-### Deploying the infrastructure
-
-Follow the guides in order — each one states exactly which VM every command
-runs on and generates its own secrets:
-
-1. [docs/00-overview.md](docs/00-overview.md) — network layout, VM inventory, conventions
-2. [docs/01](docs/01-dns-servers.md) → [docs/09](docs/09-checklist.md) — DNS, databases, RADIUS, Kubernetes, edge, portal, backup, panel, go-live checklist
-
-Adopting this framework at an institution other than NUOL? Start with the
-[adoption guide](docs/framework/02-adoption-guide.md) — it lists everything
-you need to change (domain, subnets, institution naming) before you begin.
-
-### Running the control panel locally
+## Running the control panel locally
 
 ```bash
 cp .env.example .env   # fill in your values
 npm install
 npm run dev            # http://localhost:3000
 ```
-
-## Roadmap
-
-- [x] Reference deployment guides (NUOL) — DNS, DB, RADIUS, K8s, edge, identity, backup
-- [x] Control panel: authentication, dashboard, VM management via Proxmox API
-- [ ] Parameterize guides into reusable templates (institution-agnostic variables)
-- [ ] Ansible/IaC automation of the manual installation steps
-- [ ] Multi-institution federation (shared identity / eduroam roaming between Lao universities)
-- [ ] Lao-language documentation set
 
 ## Contributing
 

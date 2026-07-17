@@ -30,9 +30,9 @@ Universities and colleges in Laos face a common set of constraints:
    steps. Software is upstream open source; the framework's value is the
    integration and the documentation.
 2. **Reference implementation first.** The National University of Laos
-   (NUOL) deployment (docs/00–09) is the living proof. Generalization into
-   institution-agnostic templates follows from real deployments, not ahead
-   of them.
+   (NUOL) deployment (the Phase 0–16 roadmap) is the living proof.
+   Generalization into institution-agnostic templates follows from real
+   deployments, not ahead of them.
 3. **HA by default, cheap by design.** Everything critical is redundant
    (DNS pairs, RADIUS pairs, HAProxy + Keepalived VIPs, 3-node K8s control
    plane) — but sized to run on a modest Proxmox cluster.
