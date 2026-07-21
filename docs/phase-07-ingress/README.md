@@ -1,9 +1,9 @@
 # Phase 7 — Ingress
 
-เส้นทางเข้า service ทั้งหมด: **NGINX** (ใน K8s) · **HAProxy** + **Keepalived**
+ເສັ້ນທາງເຂົ້າ service ທັງໝົດ: **NGINX** (ໃນ K8s) · **HAProxy** + **Keepalived**
 (edge, VLAN 70 DMZ)
 
-## ภาพรวม
+## ພາບລວມ
 
 ```
 Internet ──► FW (NAT 80/443) ──► Edge VIP 10.0.70.100 (Keepalived)
@@ -14,14 +14,14 @@ Internet ──► FW (NAT 80/443) ──► Edge VIP 10.0.70.100 (Keepalived)
                            Ingress NGINX (MetalLB IP 10.0.40.101)
                                         │
                                         ▼
-                            Services ใน Kubernetes
-Client ภายใน ──► split DNS ชี้ 10.0.70.100 ──► เส้นทางเดียวกัน
+                            Services ໃນ Kubernetes
+Client ພາຍໃນ ──► split DNS ຊີ້ 10.0.70.100 ──► ເສັ້ນທາງດຽວກັນ
 ```
 
-## Step 1 — Ingress NGINX ใน K8s
+## Step 1 — Ingress NGINX ໃນ K8s
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx && helm repo update
 helm install ingress-nginx ingress-nginx/ingress-nginx \
   --namespace ingress-nginx --create-namespace \
@@ -30,20 +30,20 @@ helm install ingress-nginx ingress-nginx/ingress-nginx \
   --set controller.replicaCount=2 \
   --set controller.config.use-proxy-protocol="true"
 kubectl -n ingress-nginx get svc   # EXTERNAL-IP = 10.0.40.101
-echo "✅ Ingress NGINX พร้อม"
+echo "✅ Ingress NGINX ພ້ອມ"
 ```
 
-## Step 2 — cert-manager + TLS อัตโนมัติ
+## Step 2 — cert-manager + TLS ອັດຕະໂນມັດ
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 helm repo add jetstack https://charts.jetstack.io && helm repo update
 helm install cert-manager jetstack/cert-manager \
   --namespace cert-manager --create-namespace --set crds.enabled=true
 
-# Issuer 2 ตัว:
-# 1) internal — ACME ไป step-ca (Phase 3) สำหรับชื่อ *.int.nuol.edu.la
-# 2) letsencrypt — สำหรับชื่อ public (HTTP-01 ผ่าน edge)
+# Issuer 2 ໂຕ:
+# 1) internal — ACME ໄປ step-ca (Phase 3) ສຳລັບຊື່ *.int.nuol.edu.la
+# 2) letsencrypt — ສຳລັບຊື່ public (HTTP-01 ຜ່ານ edge)
 cat << 'EOF' | kubectl apply -f -
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -64,13 +64,13 @@ spec:
     privateKeySecretRef: { name: letsencrypt-key }
     solvers: [ { http01: { ingress: { ingressClassName: nginx } } } ]
 EOF
-echo "✅ cert-manager + issuers พร้อม"
+echo "✅ cert-manager + issuers ພ້ອມ"
 ```
 
 ## Step 3 — HAProxy (nuol-lb01/02)
 
 ```bash
-# 📍 รันบน: nuol-lb01 (10.0.70.11) และ nuol-lb02 (10.0.70.12)
+# 📍 ແລ່ນເທິງ: nuol-lb01 (10.0.70.11) ແລະ nuol-lb02 (10.0.70.12)
 apt update && apt install -y haproxy
 cat > /etc/haproxy/haproxy.cfg << 'EOF'
 global
@@ -94,20 +94,20 @@ backend be_ingress_http
 backend be_ingress_https
     server ingress 10.0.40.101:443 send-proxy check
 EOF
-# ให้ bind VIP ได้แม้ยังไม่ถือ VIP
+# ໃຫ້ bind VIP ໄດ້ເຖິງວ່າຍັງບໍ່ຖື VIP
 echo "net.ipv4.ip_nonlocal_bind=1" >> /etc/sysctl.d/haproxy.conf && sysctl --system
 systemctl enable --now haproxy
-echo "✅ HAProxy พร้อม: $(hostname)"
+echo "✅ HAProxy ພ້ອມ: $(hostname)"
 ```
 
-> TLS **ไม่ terminate ที่ HAProxy** — ส่ง TCP + PROXY protocol ตรงไป
-> Ingress NGINX ซึ่งถือ cert จาก cert-manager (client IP จริงส่งผ่าน
+> TLS **ບໍ່ terminate ທີ່ HAProxy** — ສົ່ງ TCP + PROXY protocol ກົງໄປ
+> Ingress NGINX ເຊິ່ງຖື cert ຈາກ cert-manager (client IP ແທ້ສົ່ງຜ່ານ
 > PROXY protocol)
 
 ## Step 4 — Keepalived (VIP 10.0.70.100)
 
 ```bash
-# 📍 รันบน: nuol-lb01 (MASTER) — lb02 เปลี่ยน state เป็น BACKUP, priority 90
+# 📍 ແລ່ນເທິງ: nuol-lb01 (MASTER) — lb02 ປ່ຽນ state ເປັນ BACKUP, priority 90
 apt install -y keepalived
 cat > /etc/keepalived/keepalived.conf << 'EOF'
 vrrp_script chk_haproxy { script "pidof haproxy" interval 2 }
@@ -123,38 +123,38 @@ vrrp_instance VI_EDGE {
 }
 EOF
 systemctl enable --now keepalived
-ip a | grep 10.0.70.100 && echo "✅ VIP อยู่ที่ MASTER"
+ip a | grep 10.0.70.100 && echo "✅ VIP ຢູ່ທີ່ MASTER"
 ```
 
-## Step 5 — เปิดทาง firewall + NAT
+## Step 5 — ເປີດທາງ firewall + NAT
 
 - FW: NAT public IP :80/:443 → 10.0.70.100
-- Flow VLAN 70 → MetalLB (10.0.40.101) :80/:443 ตาม matrix Phase 1
+- Flow VLAN 70 → MetalLB (10.0.40.101) :80/:443 ຕາມ matrix Phase 1
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 📍 รันบน: nuol-mgmt01
+# 📍 ແລ່ນເທິງ: nuol-mgmt01
 # 1. Deploy echo service + Ingress (host: echo.int.nuol.edu.la, issuer internal-ca)
-# 2. curl https://echo.int.nuol.edu.la → 200, cert ออกโดย NUOL Server CA
-# 3. ปิด nuol-lb01 → VIP ย้ายไป lb02 ภายใน ~3 วิ, curl ต้องยังผ่าน
-# 4. จากภายนอก: curl https://<public-name> → 200, cert Let's Encrypt
-echo "✅ Phase 7 ผ่าน"
+# 2. curl https://echo.int.nuol.edu.la → 200, cert ອອກໂດຍ NUOL Server CA
+# 3. ປິດ nuol-lb01 → VIP ຍ້າຍໄປ lb02 ພາຍໃນ ~3 ວິ, curl ຕ້ອງຍັງຜ່ານ
+# 4. ຈາກພາຍນອກ: curl https://<public-name> → 200, cert Let's Encrypt
+echo "✅ Phase 7 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
 - VRRP auth_pass
-- Let's Encrypt account key (อยู่ใน secret `letsencrypt-key`)
+- Let's Encrypt account key (ຢູ່ໃນ secret `letsencrypt-key`)
 
 ---
 
-## ✅ Checklist ปิด Phase 7
+## ✅ Checklist ປິດ Phase 7
 
-- [ ] Ingress NGINX 2 replica + MetalLB IP คงที่
-- [ ] cert-manager ออก cert อัตโนมัติทั้ง internal (step-ca) และ public (LE)
-- [ ] HAProxy คู่ + Keepalived failover ทดสอบแล้ว (< 5 วินาที)
-- [ ] PROXY protocol ทำงาน — log ที่ Ingress เห็น client IP จริง
-- [ ] lb01/lb02 อยู่คนละ Proxmox node
+- [ ] Ingress NGINX 2 replica + MetalLB IP ຄົງທີ່
+- [ ] cert-manager ອອກ cert ອັດຕະໂນມັດທັງ internal (step-ca) ແລະ public (LE)
+- [ ] HAProxy ຄູ່ + Keepalived failover ທົດສອບແລ້ວ (< 5 ວິນາທີ)
+- [ ] PROXY protocol ເຮັດວຽກ — log ທີ່ Ingress ເຫັນ client IP ແທ້
+- [ ] lb01/lb02 ຢູ່ຄົນລະ Proxmox node
 
-→ ต่อไป: [Phase 8 — GitOps](../phase-08-gitops/README.md)
+→ ຕໍ່ໄປ: [Phase 8 — GitOps](../phase-08-gitops/README.md)

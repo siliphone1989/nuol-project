@@ -1,48 +1,48 @@
 # Phase 6 — Storage
 
-ติดตั้ง **Longhorn** เป็น storage layer ของ Kubernetes:
+ຕິດຕັ້ງ **Longhorn** ເປັນ storage layer ຂອງ Kubernetes:
 CSI · Snapshot · Backup
 
 ## Prerequisites
 
-- Phase 5 เสร็จ: cluster Ready ทุก node
-- Worker ทุกตัวมี disk ก้อนที่สอง (300 GB) mount ที่ `/var/lib/longhorn`
-- S3 target สำหรับ backup (MinIO ที่ 10.0.90.21 — ตั้งใน Phase นี้ได้เลย)
+- Phase 5 ສຳເລັດ: cluster Ready ທຸກ node
+- Worker ທຸກໂຕມີ disk ໜ່ວຍທີສອງ (300 GB) mount ທີ່ `/var/lib/longhorn`
+- S3 target ສຳລັບ backup (MinIO ທີ່ 10.0.90.21 — ຕັ້ງໃນ Phase ນີ້ໄດ້ເລີຍ)
 
-## Step 1 — เตรียม disk บน worker
+## Step 1 — ກຽມ disk ເທິງ worker
 
 ```bash
-# 📍 รันบน: nuol-k8s-w01..03
+# 📍 ແລ່ນເທິງ: nuol-k8s-w01..03
 apt install -y open-iscsi nfs-common
 systemctl enable --now iscsid
 mkfs.ext4 /dev/sdb
 mkdir -p /var/lib/longhorn
 echo "/dev/sdb /var/lib/longhorn ext4 defaults 0 2" >> /etc/fstab && mount -a
-df -h /var/lib/longhorn && echo "✅ disk พร้อม: $(hostname)"
+df -h /var/lib/longhorn && echo "✅ disk ພ້ອມ: $(hostname)"
 ```
 
-## Step 2 — ติดตั้ง Longhorn
+## Step 2 — ຕິດຕັ້ງ Longhorn
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 helm repo add longhorn https://charts.longhorn.io && helm repo update
 helm install longhorn longhorn/longhorn \
   --namespace longhorn-system --create-namespace \
   --set defaultSettings.defaultReplicaCount=3 \
   --set defaultSettings.defaultDataPath=/var/lib/longhorn \
   --set persistence.defaultClass=true
-kubectl -n longhorn-system get pods -w   # รอทุก pod Running
+kubectl -n longhorn-system get pods -w   # ລໍຖ້າທຸກ pod Running
 kubectl get storageclass                  # longhorn (default)
-echo "✅ Longhorn พร้อม"
+echo "✅ Longhorn ພ້ອມ"
 ```
 
-> replica 3 บน worker 3 ตัว = volume รอด worker ดับ 1 ตัวเสมอ
-> (Ceph ดูแล VM disk, Longhorn ดูแล PVC — คนละชั้นกัน)
+> replica 3 ເທິງ worker 3 ໂຕ = volume ລອດ worker ດັບ 1 ໂຕສະເໝີ
+> (Ceph ເບິ່ງແຍງ VM disk, Longhorn ເບິ່ງແຍງ PVC — ຄົນລະຊັ້ນກັນ)
 
 ## Step 3 — CSI Snapshot
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01 — snapshot CRDs + controller (ถ้า kubeadm ยังไม่มี)
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01 — snapshot CRDs + controller (ຖ້າ kubeadm ຍັງບໍ່ມີ)
 SNAPVER=v8.2.0
 for f in volumesnapshotclasses volumesnapshotcontents volumesnapshots; do
   kubectl apply -f https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/${SNAPVER}/client/config/crd/snapshot.storage.k8s.io_${f}.yaml
@@ -56,56 +56,56 @@ metadata: { name: longhorn-snapshot }
 driver: driver.longhorn.io
 deletionPolicy: Delete
 EOF
-echo "✅ snapshot class พร้อม"
+echo "✅ snapshot class ພ້ອມ"
 ```
 
 ## Step 4 — Backup target (S3/MinIO)
 
 ```bash
-# 📍 รันบน: VM MinIO (10.0.90.21, VLAN 90) — docker หรือ binary
-# สร้าง bucket: longhorn-backup
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: VM MinIO (10.0.90.21, VLAN 90) — docker ຫຼື binary
+# ສ້າງ bucket: longhorn-backup
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 kubectl -n longhorn-system create secret generic minio-backup \
   --from-literal=AWS_ACCESS_KEY_ID=<KEY> \
   --from-literal=AWS_SECRET_ACCESS_KEY=<SECRET> \
   --from-literal=AWS_ENDPOINTS=https://10.0.90.21:9000
 # Longhorn UI/settings: backup-target = s3://longhorn-backup@us-east-1/
 #                        backup-target-credential-secret = minio-backup
-echo "✅ backup target พร้อม"
+echo "✅ backup target ພ້ອມ"
 ```
 
-ตั้ง **RecurringJob** ใน Longhorn:
+ຕັ້ງ **RecurringJob** ໃນ Longhorn:
 
-| Job | ความถี่ | เก็บ |
+| Job | ຄວາມຖີ່ | ເກັບ |
 |-----|---------|------|
-| snapshot ทุก volume | ทุก 6 ชม. | 8 ชุด |
-| backup ไป S3 | ทุกวัน 02:00 | 14 ชุด |
+| snapshot ທຸກ volume | ທຸກ 6 ຊມ. | 8 ຊຸດ |
+| backup ໄປ S3 | ທຸກມື້ 02:00 | 14 ຊຸດ |
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
-# 1. สร้าง PVC + pod เขียนไฟล์
-# 2. ถ่าย VolumeSnapshot → restore เป็น PVC ใหม่ → ไฟล์ต้องอยู่ครบ
-# 3. Backup ไป S3 → ลบ volume → restore จาก backup → ไฟล์ต้องอยู่ครบ
-# 4. ดับ w03 → volume ยัง ReadWrite ได้ (replica เหลือ 2)
-echo "✅ Phase 6 ผ่าน"
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
+# 1. ສ້າງ PVC + pod ຂຽນໄຟລ໌
+# 2. ຖ່າຍ VolumeSnapshot → restore ເປັນ PVC ໃໝ່ → ໄຟລ໌ຕ້ອງຢູ່ຄົບ
+# 3. Backup ໄປ S3 → ລຶບ volume → restore ຈາກ backup → ໄຟລ໌ຕ້ອງຢູ່ຄົບ
+# 4. ດັບ w03 → volume ຍັງ ReadWrite ໄດ້ (replica ເຫຼືອ 2)
+echo "✅ Phase 6 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- MinIO access/secret key (ย้ายเข้า Vault ใน Phase 13)
-- Longhorn UI ยังไม่มี auth ในตัว — เข้าผ่าน `kubectl port-forward` เท่านั้น
-  จนกว่า Ingress + SSO จะพร้อม (Phase 7/10)
+- MinIO access/secret key (ຍ້າຍເຂົ້າ Vault ໃນ Phase 13)
+- Longhorn UI ຍັງບໍ່ມີ auth ໃນຕົວ — ເຂົ້າຜ່ານ `kubectl port-forward` ເທົ່ານັ້ນ
+  ຈົນກວ່າ Ingress + SSO ຈະພ້ອມ (Phase 7/10)
 
 ---
 
-## ✅ Checklist ปิด Phase 6
+## ✅ Checklist ປິດ Phase 6
 
-- [ ] StorageClass `longhorn` เป็น default, replica 3
-- [ ] Snapshot → restore ผ่าน
-- [ ] Backup ไป S3 → restore ผ่าน
-- [ ] RecurringJob snapshot/backup ตั้งแล้ว
-- [ ] ดับ worker 1 ตัว volume ไม่หยุดให้บริการ
+- [ ] StorageClass `longhorn` ເປັນ default, replica 3
+- [ ] Snapshot → restore ຜ່ານ
+- [ ] Backup ໄປ S3 → restore ຜ່ານ
+- [ ] RecurringJob snapshot/backup ຕັ້ງແລ້ວ
+- [ ] ດັບ worker 1 ໂຕ volume ບໍ່ຢຸດໃຫ້ບໍລິການ
 
-→ ต่อไป: [Phase 7 — Ingress](../phase-07-ingress/README.md)
+→ ຕໍ່ໄປ: [Phase 7 — Ingress](../phase-07-ingress/README.md)

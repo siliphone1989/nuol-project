@@ -1,25 +1,25 @@
 # Phase 5 — Kubernetes
 
-ติดตั้ง **Ubuntu · containerd · kubeadm · CNI · CoreDNS · Metrics · MetalLB**
+ຕິດຕັ້ງ **Ubuntu · containerd · kubeadm · CNI · CoreDNS · Metrics · MetalLB**
 
 ## Prerequisites
 
-- Phase 4: Proxmox + Ceph พร้อม
-- Phase 2: DNS — `k8s-api.int.nuol.edu.la → 10.0.40.100` มีอยู่แล้ว
+- Phase 4: Proxmox + Ceph ພ້ອມ
+- Phase 2: DNS — `k8s-api.int.nuol.edu.la → 10.0.40.100` ມີຢູ່ແລ້ວ
 
 ## VM Inventory (VLAN 40)
 
-| VM | IP | สเปก | บทบาท |
+| VM | IP | ສະເປັກ | ບົດບາດ |
 |----|----|------|--------|
 | nuol-k8s-cp01–03 | 10.0.40.11–13 | 4C / 8 GB / 100 GB | Control plane |
 | nuol-k8s-w01–03 | 10.0.40.21–23 | 8C / 32 GB / 100 GB + 300 GB (Longhorn) | Worker |
 | VIP | 10.0.40.100 | — | K8s API (kube-vip) |
 | MetalLB | 10.0.40.101–150 | — | LoadBalancer pool |
 
-## Step 1 — Ubuntu base (ทุก node)
+## Step 1 — Ubuntu base (ທຸກ node)
 
 ```bash
-# 📍 รันบน: k8s ทุก node (Ubuntu Server 24.04 LTS)
+# 📍 ແລ່ນເທິງ: k8s ທຸກ node (Ubuntu Server 24.04 LTS)
 timedatectl set-timezone Asia/Vientiane
 swapoff -a && sed -i '/ swap /d' /etc/fstab
 cat > /etc/modules-load.d/k8s.conf << 'EOF'
@@ -33,13 +33,13 @@ net.bridge.bridge-nf-call-ip6tables = 1
 net.ipv4.ip_forward                 = 1
 EOF
 sysctl --system
-echo "✅ base พร้อม: $(hostname)"
+echo "✅ base ພ້ອມ: $(hostname)"
 ```
 
-## Step 2 — containerd (ทุก node)
+## Step 2 — containerd (ທຸກ node)
 
 ```bash
-# 📍 รันบน: k8s ทุก node
+# 📍 ແລ່ນເທິງ: k8s ທຸກ node
 apt update && apt install -y containerd
 mkdir -p /etc/containerd
 containerd config default > /etc/containerd/config.toml
@@ -48,10 +48,10 @@ systemctl restart containerd && systemctl enable containerd
 echo "✅ containerd (SystemdCgroup=true): $(hostname)"
 ```
 
-## Step 3 — kubeadm / kubelet / kubectl (ทุก node)
+## Step 3 — kubeadm / kubelet / kubectl (ທຸກ node)
 
 ```bash
-# 📍 รันบน: k8s ทุก node   (pin minor version — upgrade ตาม SOP Phase 16)
+# 📍 ແລ່ນເທິງ: k8s ທຸກ node   (pin minor version — upgrade ຕາມ SOP Phase 16)
 K8S_MINOR=v1.31
 curl -fsSL https://pkgs.k8s.io/core:/stable:/${K8S_MINOR}/deb/Release.key \
   | gpg --dearmor -o /etc/apt/keyrings/kubernetes.gpg
@@ -61,23 +61,23 @@ apt update && apt install -y kubelet kubeadm kubectl && apt-mark hold kubelet ku
 echo "✅ kubeadm $(kubeadm version -o short): $(hostname)"
 ```
 
-## Step 4 — kube-vip (API VIP บน control plane)
+## Step 4 — kube-vip (API VIP ເທິງ control plane)
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01 (10.0.40.11)
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01 (10.0.40.11)
 export VIP=10.0.40.100 INTERFACE=eth0 KVVERSION=v0.8.7
 ctr image pull ghcr.io/kube-vip/kube-vip:$KVVERSION
 ctr run --rm --net-host ghcr.io/kube-vip/kube-vip:$KVVERSION vip \
   /kube-vip manifest pod --interface $INTERFACE --address $VIP \
   --controlplane --arp --leaderElection \
   > /etc/kubernetes/manifests/kube-vip.yaml
-echo "✅ kube-vip manifest พร้อม"
+echo "✅ kube-vip manifest ພ້ອມ"
 ```
 
 ## Step 5 — Init cluster
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 kubeadm init \
   --control-plane-endpoint "k8s-api.int.nuol.edu.la:6443" \
   --upload-certs \
@@ -85,58 +85,58 @@ kubeadm init \
   --service-cidr=10.96.0.0/12
 mkdir -p $HOME/.kube && cp /etc/kubernetes/admin.conf $HOME/.kube/config
 
-# 📍 รันบน: cp02, cp03 — join ด้วย --control-plane (คำสั่งจาก output init)
-#            + วาง kube-vip manifest แบบเดียวกับ Step 4
-# 📍 รันบน: w01–03 — join แบบ worker
-kubectl get nodes    # ครบ 6 node
-echo "✅ cluster init แล้ว"
+# 📍 ແລ່ນເທິງ: cp02, cp03 — join ດ້ວຍ --control-plane (ຄຳສັ່ງຈາກ output init)
+#            + ວາງ kube-vip manifest ແບບດຽວກັບ Step 4
+# 📍 ແລ່ນເທິງ: w01–03 — join ແບບ worker
+kubectl get nodes    # ຄົບ 6 node
+echo "✅ cluster init ແລ້ວ"
 ```
 
 ## Step 6 — CNI (Cilium)
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 CILIUM_CLI=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
 curl -L https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI}/cilium-linux-amd64.tar.gz \
   | tar xz -C /usr/local/bin
 cilium install --set ipam.mode=kubernetes
-cilium status --wait          # ทุกอย่างต้อง OK / green
-kubectl get nodes             # ทุก node ต้อง Ready
-echo "✅ Cilium พร้อม"
+cilium status --wait          # ທຸກຢ່າງຕ້ອງ OK / green
+kubectl get nodes             # ທຸກ node ຕ້ອງ Ready
+echo "✅ Cilium ພ້ອມ"
 ```
 
-> เลือก Cilium เพราะได้ NetworkPolicy เต็มรูปแบบ (ใช้ใน Phase 13)
-> + Hubble observability ฟรี — ถ้าทีมถนัด Calico ใช้แทนได้ ผลเทียบเท่า
+> ເລືອກ Cilium ເພາະໄດ້ NetworkPolicy ເຕັມຮູບແບບ (ໃຊ້ໃນ Phase 13)
+> + Hubble observability ຟຣີ — ຖ້າທີມຖະນັດ Calico ໃຊ້ແທນໄດ້ ຜົນທຽບເທົ່າ
 
 ## Step 7 — CoreDNS
 
-CoreDNS มาพร้อม kubeadm — สิ่งที่ต้องปรับ: forward ชื่อภายในไป DNS สถาบัน
+CoreDNS ມາພ້ອມ kubeadm — ສິ່ງທີ່ຕ້ອງປັບ: forward ຊື່ພາຍໃນໄປ DNS ສະຖາບັນ
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 kubectl -n kube-system edit configmap coredns
-# เพิ่ม block:
+# ເພີ່ມ block:
 #   int.nuol.edu.la:53 {
 #     forward . 10.0.20.11 10.0.20.12
 #   }
 kubectl -n kube-system rollout restart deployment coredns
 kubectl run dnstest --rm -it --image=busybox -- nslookup nuol-pbs01.int.nuol.edu.la
-echo "✅ CoreDNS forward zone ภายในได้"
+echo "✅ CoreDNS forward zone ພາຍໃນໄດ້"
 ```
 
 ## Step 8 — Metrics Server
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
-kubectl top nodes    # ต้องเห็นตัวเลข CPU/RAM ทุก node
-echo "✅ metrics-server พร้อม"
+kubectl top nodes    # ຕ້ອງເຫັນຕົວເລກ CPU/RAM ທຸກ node
+echo "✅ metrics-server ພ້ອມ"
 ```
 
 ## Step 9 — MetalLB
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.9/config/manifests/metallb-native.yaml
 kubectl wait -n metallb-system pod --all --for=condition=Ready --timeout=180s
 cat << 'EOF' | kubectl apply -f -
@@ -151,37 +151,37 @@ kind: L2Advertisement
 metadata: { name: main-l2, namespace: metallb-system }
 spec: { ipAddressPools: [ main-pool ] }
 EOF
-echo "✅ MetalLB pool 10.0.40.101-150 พร้อม"
+echo "✅ MetalLB pool 10.0.40.101-150 ພ້ອມ"
 ```
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 kubectl get nodes -o wide                    # 6 Ready
-kubectl get pods -A | grep -v Running       # ต้องว่าง (หรือ Completed)
+kubectl get pods -A | grep -v Running       # ຕ້ອງຫວ່າງ (ຫຼື Completed)
 cilium status
-# ทดสอบ VIP: ปิด cp01 → kubectl ผ่าน k8s-api ต้องยังใช้ได้
-# ทดสอบ LB:
+# ທົດສອບ VIP: ປິດ cp01 → kubectl ຜ່ານ k8s-api ຕ້ອງຍັງໃຊ້ໄດ້
+# ທົດສອບ LB:
 kubectl create deploy web --image=nginx && kubectl expose deploy web --port 80 --type LoadBalancer
-kubectl get svc web    # ต้องได้ EXTERNAL-IP จาก pool
+kubectl get svc web    # ຕ້ອງໄດ້ EXTERNAL-IP ຈາກ pool
 curl -s http://<EXTERNAL-IP> | head -1 && kubectl delete deploy,svc web
-echo "✅ Phase 5 ผ่าน"
+echo "✅ Phase 5 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- kubeadm join tokens (หมดอายุ 24 ชม. — สร้างใหม่ได้ด้วย `kubeadm token create`)
-- ตำแหน่ง `admin.conf` และใครถือบ้าง (ชั่วคราว — Phase 10 จะย้ายไป OIDC)
+- kubeadm join tokens (ໝົດອາຍຸ 24 ຊມ. — ສ້າງໃໝ່ໄດ້ດ້ວຍ `kubeadm token create`)
+- ຕຳແໜ່ງ `admin.conf` ແລະ ໃຜຖືແດ່ (ຊົ່ວຄາວ — Phase 10 ຈະຍ້າຍໄປ OIDC)
 
 ---
 
-## ✅ Checklist ปิด Phase 5
+## ✅ Checklist ປິດ Phase 5
 
-- [ ] 3 control plane + worker ครบ, ทุก node Ready
-- [ ] ปิด cp ทีละตัว API ยังใช้ได้ผ่าน VIP
-- [ ] CoreDNS resolve ทั้ง cluster.local และ int.nuol.edu.la
-- [ ] `kubectl top nodes` ทำงาน, MetalLB แจก IP ได้
-- [ ] Control plane VM ปักคนละ Proxmox node (anti-affinity จาก Phase 4)
+- [ ] 3 control plane + worker ຄົບ, ທຸກ node Ready
+- [ ] ປິດ cp ເທື່ອລະໂຕ API ຍັງໃຊ້ໄດ້ຜ່ານ VIP
+- [ ] CoreDNS resolve ທັງ cluster.local ແລະ int.nuol.edu.la
+- [ ] `kubectl top nodes` ເຮັດວຽກ, MetalLB ແຈກ IP ໄດ້
+- [ ] Control plane VM ປັກຄົນລະ Proxmox node (anti-affinity ຈາກ Phase 4)
 
-→ ต่อไป: [Phase 6 — Storage](../phase-06-storage/README.md)
+→ ຕໍ່ໄປ: [Phase 6 — Storage](../phase-06-storage/README.md)

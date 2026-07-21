@@ -1,24 +1,24 @@
-# Phase 4 (ภาคผนวก) — ขั้นตอนการติดตั้ง VM ทุกตัวอย่างละเอียด
+# Phase 4 (ພາກຜະໜວກ) — ຂັ້ນຕອນການຕິດຕັ້ງ VM ທຸກໂຕຢ່າງລະອຽດ
 
-คู่มือสร้าง VM **ทุกตัว** ของ OHEIF-LAOS บน Proxmox cluster —
-ทำหลังปิด Phase 4 Step 1–5 (cluster + Ceph พร้อมแล้ว)
+ຄູ່ມືສ້າງ VM **ທຸກໂຕ** ຂອງ OHEIF-LAOS ເທິງ Proxmox cluster —
+ເຮັດຫຼັງປິດ Phase 4 Step 1–5 (cluster + Ceph ພ້ອມແລ້ວ)
 
-> **วิธีอ่านเอกสารนี้**
-> - ทุก VM มี **`# ── VM: <ชื่อ> ──`** กำกับ (remark ชื่อ VM) ทั้งในตาราง
->   และในทุกบล็อกคำสั่ง
-> - สร้างตามลำดับในเอกสาร (เรียงตามลำดับ Phase ที่ต้องใช้)
-> - Software ภายใน VM ติดตั้งใน Phase ของมัน — เอกสารนี้จบที่
->   "VM boot + network + base config พร้อม"
+> **ວິທີອ່ານເອກະສານນີ້**
+> - ທຸກ VM ມີ **`# ── VM: <ຊື່> ──`** ກຳກັບ (remark ຊື່ VM) ທັງໃນຕາຕະລາງ
+>   ແລະ ໃນທຸກ block ຄຳສັ່ງ
+> - ສ້າງຕາມລຳດັບໃນເອກະສານ (ລຽງຕາມລຳດັບ Phase ທີ່ຕ້ອງໃຊ້)
+> - Software ພາຍໃນ VM ຕິດຕັ້ງໃນ Phase ຂອງມັນ — ເອກະສານນີ້ຈົບທີ່
+>   "VM boot + network + base config ພ້ອມ"
 
 ---
 
-## 1. ตารางรวม VM ทั้งหมด (Master Inventory)
+## 1. ຕາຕະລາງລວມ VM ທັງໝົດ (Master Inventory)
 
-กติกา **VMID = <VLAN><เลขท้าย IP 2 หลัก>** เช่น 10.0.20.11 → VMID `2011`
+ກົດ **VMID = <VLAN><ເລກທ້າຍ IP 2 ຕົວ>** ເຊັ່ນ 10.0.20.11 → VMID `2011`
 
 ### VLAN 20 — Server (tag 20, gateway 10.0.20.1)
 
-| VMID | ชื่อ VM | IP | vCPU | RAM | Disk | หน้าที่ | ติดตั้ง software ใน |
+| VMID | ຊື່ VM | IP | vCPU | RAM | Disk | ໜ້າທີ່ | ຕິດຕັ້ງ software ໃນ |
 |------|---------|----|------|-----|------|---------|---------------------|
 | 2011 | **nuol-dns01** | 10.0.20.11 | 2 | 2 GB | 32 GB | BIND primary (internal+external views) | Phase 2 |
 | 2012 | **nuol-dns02** | 10.0.20.12 | 2 | 2 GB | 32 GB | BIND secondary | Phase 2 |
@@ -37,7 +37,7 @@
 
 ### VLAN 40 — Kubernetes (tag 40, gateway 10.0.40.1)
 
-| VMID | ชื่อ VM | IP | vCPU | RAM | Disk | หน้าที่ | ติดตั้ง software ใน |
+| VMID | ຊື່ VM | IP | vCPU | RAM | Disk | ໜ້າທີ່ | ຕິດຕັ້ງ software ໃນ |
 |------|---------|----|------|-----|------|---------|---------------------|
 | 4011 | **nuol-k8s-cp01** | 10.0.40.11 | 4 | 8 GB | 100 GB | K8s control plane 1 | Phase 5 |
 | 4012 | **nuol-k8s-cp02** | 10.0.40.12 | 4 | 8 GB | 100 GB | K8s control plane 2 | Phase 5 |
@@ -46,67 +46,67 @@
 | 4022 | **nuol-k8s-w02** | 10.0.40.22 | 8 | 32 GB | 100 + **300 GB** | K8s worker + Longhorn | Phase 5–6 |
 | 4023 | **nuol-k8s-w03** | 10.0.40.23 | 8 | 32 GB | 100 + **300 GB** | K8s worker + Longhorn | Phase 5–6 |
 
-> VIP 10.0.40.100 (K8s API) และ pool .101–.150 (MetalLB) **ไม่ใช่ VM** —
-> เป็น IP ลอยที่ kube-vip/MetalLB ถือเอง
+> VIP 10.0.40.100 (K8s API) ແລະ pool .101–.150 (MetalLB) **ບໍ່ແມ່ນ VM** —
+> ເປັນ IP ລອຍທີ່ kube-vip/MetalLB ຖືເອງ
 
 ### VLAN 70 — DMZ (tag 70, gateway 10.0.70.1 = firewall)
 
-| VMID | ชื่อ VM | IP | vCPU | RAM | Disk | หน้าที่ | ติดตั้ง software ใน |
+| VMID | ຊື່ VM | IP | vCPU | RAM | Disk | ໜ້າທີ່ | ຕິດຕັ້ງ software ໃນ |
 |------|---------|----|------|-----|------|---------|---------------------|
 | 7011 | **nuol-lb01** | 10.0.70.11 | 2 | 2 GB | 32 GB | HAProxy + Keepalived (MASTER, VIP .100) | Phase 7 |
 | 7012 | **nuol-lb02** | 10.0.70.12 | 2 | 2 GB | 32 GB | HAProxy + Keepalived (BACKUP) | Phase 7 |
 
 ### VLAN 90 — Backup (tag 90, gateway 10.0.90.1)
 
-| VMID | ชื่อ VM | IP | vCPU | RAM | Disk | หน้าที่ | ติดตั้ง software ใน |
+| VMID | ຊື່ VM | IP | vCPU | RAM | Disk | ໜ້າທີ່ | ຕິດຕັ້ງ software ໃນ |
 |------|---------|----|------|-----|------|---------|---------------------|
 | 9021 | **nuol-s301** | 10.0.90.21 | 4 | 8 GB | 32 GB + **2 TB** | MinIO (S3 backup target) | Phase 6/14 |
 
-### ไม่ใช่ VM (physical — ย้ำกันสับสน)
+### ບໍ່ແມ່ນ VM (physical — ຢ້ຳກັນສັບສົນ)
 
-| เครื่อง | IP | หมายเหตุ |
+| ເຄື່ອງ | IP | ໝາຍເຫດ |
 |---------|----|-----------|
-| **nuol-pve01–03** | 10.0.10.11–13 | Proxmox host — ติดตั้งจาก ISO (Phase 4 Step 1) |
-| **nuol-pbs01** | 10.0.90.11 | Proxmox Backup Server — ติดตั้งจาก PBS ISO (Phase 4 Step 6) |
-| **nuol-mgmt01** | 10.0.10.10 | Jump host / NUT — เครื่อง physical แยก (Phase 1 Ch.2) |
+| **nuol-pve01–03** | 10.0.10.11–13 | Proxmox host — ຕິດຕັ້ງຈາກ ISO (Phase 4 Step 1) |
+| **nuol-pbs01** | 10.0.90.11 | Proxmox Backup Server — ຕິດຕັ້ງຈາກ PBS ISO (Phase 4 Step 6) |
+| **nuol-mgmt01** | 10.0.10.10 | Jump host / NUT — ເຄື່ອງ physical ແຍກ (Phase 1 Ch.2) |
 
-**รวม: 23 VM + 5 physical**
+**ລວມ: 23 VM + 5 physical**
 
 ---
 
-## 2. ⚙️ กำหนดค่าก่อนเริ่ม
+## 2. ⚙️ ກຳນົດຄ່າກ່ອນເລີ່ມ
 
 ```bash
-# 📍 รันบน: nuol-pve01 (10.0.10.11)
+# 📍 ແລ່ນເທິງ: nuol-pve01 (10.0.10.11)
 cat > /root/vm-vars.env << 'EOF'
-STORAGE="vm-pool"                      # Ceph pool จาก Phase 4 Step 4
-BRIDGE="vmbr0"                         # VLAN-aware bridge จาก Phase 4 Step 2
-CIUSER="oheif"                         # user มาตรฐานทุก VM
-SSHKEY="/root/oheif-admin.pub"         # public key ของทีม admin
+STORAGE="vm-pool"                      # Ceph pool ຈາກ Phase 4 Step 4
+BRIDGE="vmbr0"                         # VLAN-aware bridge ຈາກ Phase 4 Step 2
+CIUSER="oheif"                         # user ມາດຕະຖານທຸກ VM
+SSHKEY="/root/oheif-admin.pub"         # public key ຂອງທີມ admin
 DNS1="10.0.20.11"
 DNS2="10.0.20.12"
 SEARCH="int.nuol.edu.la"
 EOF
 chmod 600 /root/vm-vars.env
 
-# วาง public key ของทีม (สร้างที่ nuol-mgmt01: ssh-keygen -t ed25519)
-# → คัดลอกมาไว้ที่ /root/oheif-admin.pub
-test -s /root/oheif-admin.pub && echo "✅ vm-vars.env + SSH key พร้อม"
+# ວາງ public key ຂອງທີມ (ສ້າງທີ່ nuol-mgmt01: ssh-keygen -t ed25519)
+# → ຄັດລອກມາໄວ້ທີ່ /root/oheif-admin.pub
+test -s /root/oheif-admin.pub && echo "✅ vm-vars.env + SSH key ພ້ອມ"
 ```
 
-> ช่วงที่ **ยังไม่ทำ Phase 2** (dns01/02 ยังไม่เกิด): ให้ตั้ง DNS ชั่วคราว
-> ของสอง VM แรก (nuol-dns01/02) เป็น `1.1.1.1` ก่อน แล้วกลับมาแก้เป็น
-> 10.0.20.11/12 หลังปิด Phase 2 (มีขั้นตอนย้ำใน §4.1)
+> ຊ່ວງທີ່ **ຍັງບໍ່ເຮັດ Phase 2** (dns01/02 ຍັງບໍ່ເກີດ): ໃຫ້ຕັ້ງ DNS ຊົ່ວຄາວ
+> ຂອງສອງ VM ທຳອິດ (nuol-dns01/02) ເປັນ `1.1.1.1` ກ່ອນ ແລ້ວກັບມາແກ້ເປັນ
+> 10.0.20.11/12 ຫຼັງປິດ Phase 2 (ມີຂັ້ນຕອນຢ້ຳໃນ §5.1)
 
 ---
 
-## 3. สร้าง Ubuntu Cloud-Init Template (ทำครั้งเดียว)
+## 3. ສ້າງ Ubuntu Cloud-Init Template (ເຮັດຄັ້ງດຽວ)
 
-ทุก VM โคลนจาก template เดียวกัน → เหมือนกัน 100 %, สร้าง VM ใหม่ได้ใน 1 นาที
+ທຸກ VM clone ຈາກ template ດຽວກັນ → ຄືກັນ 100 %, ສ້າງ VM ໃໝ່ໄດ້ໃນ 1 ນາທີ
 
 ```bash
-# ── VM: ubuntu-2404-template (VMID 9000 — template, ไม่ใช่เครื่องใช้งาน) ──
-# 📍 รันบน: nuol-pve01 (10.0.10.11)
+# ── VM: ubuntu-2404-template (VMID 9000 — template, ບໍ່ແມ່ນເຄື່ອງໃຊ້ງານ) ──
+# 📍 ແລ່ນເທິງ: nuol-pve01 (10.0.10.11)
 source /root/vm-vars.env
 
 wget -q https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img \
@@ -125,17 +125,17 @@ qm set 9000 --ciuser ${CIUSER} --sshkeys ${SSHKEY} \
   --nameserver "${DNS1} ${DNS2}" --searchdomain ${SEARCH} \
   --ciupgrade 1
 qm template 9000
-echo "✅ template 9000 พร้อม"
+echo "✅ template 9000 ພ້ອມ"
 ```
 
 ---
 
-## 4. ฟังก์ชันสร้าง VM มาตรฐาน
+## 4. Function ສ້າງ VM ມາດຕະຖານ
 
 ```bash
-# 📍 รันบน: nuol-pve01 (10.0.10.11) — วางฟังก์ชันนี้ก่อนสร้างทุก VM
+# 📍 ແລ່ນເທິງ: nuol-pve01 (10.0.10.11) — ວາງ function ນີ້ກ່ອນສ້າງທຸກ VM
 source /root/vm-vars.env
-newvm () {  # newvm <VMID> <ชื่อ> <vCPU> <RAM_MB> <DISK_GB> <VLAN> <IP> <GW> [TARGET_NODE]
+newvm () {  # newvm <VMID> <ຊື່> <vCPU> <RAM_MB> <DISK_GB> <VLAN> <IP> <GW> [TARGET_NODE]
   local ID=$1 NAME=$2 CPU=$3 RAM=$4 DISK=$5 VLAN=$6 IP=$7 GW=$8 NODE=${9:-nuol-pve01}
   qm clone 9000 ${ID} --name ${NAME} --full --storage ${STORAGE} --target ${NODE}
   ssh ${NODE} "qm set ${ID} --cores ${CPU} --memory ${RAM} \
@@ -144,166 +144,166 @@ newvm () {  # newvm <VMID> <ชื่อ> <vCPU> <RAM_MB> <DISK_GB> <VLAN> <IP> 
     --tags vlan${VLAN} && \
     qm disk resize ${ID} scsi0 ${DISK}G && \
     qm start ${ID}"
-  echo "✅ สร้าง VM: ${NAME} (VMID ${ID}, ${IP}, node ${NODE}) แล้ว"
+  echo "✅ ສ້າງ VM: ${NAME} (VMID ${ID}, ${IP}, node ${NODE}) ແລ້ວ"
 }
 ```
 
-> **กระจาย node (anti-affinity):** คู่ HA ต้องอยู่คนละ Proxmox node เสมอ —
-> ทุกคำสั่งข้างล่างระบุ node ให้แล้ว ห้ามสลับโดยไม่คิด
+> **ກະຈາຍ node (anti-affinity):** ຄູ່ HA ຕ້ອງຢູ່ຄົນລະ Proxmox node ສະເໝີ —
+> ທຸກຄຳສັ່ງຂ້າງລຸ່ມລະບຸ node ໃຫ້ແລ້ວ ຫ້າມສະຫຼັບໂດຍບໍ່ຄິດ
 
 ---
 
-## 5. สร้าง VM ทีละตัว (เรียงตามลำดับ Phase)
+## 5. ສ້າງ VM ເທື່ອລະໂຕ (ລຽງຕາມລຳດັບ Phase)
 
-### 5.1 กลุ่ม DNS — ใช้ใน Phase 2
+### 5.1 ກຸ່ມ DNS — ໃຊ້ໃນ Phase 2
 
 ```bash
-# ── VM: nuol-dns01 ── BIND primary — VM ตัวแรกของระบบ
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-dns01 ── BIND primary — VM ໂຕທຳອິດຂອງລະບົບ
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 2011 nuol-dns01 2 2048 32 20 10.0.20.11 10.0.20.1 nuol-pve01
 
-# ── VM: nuol-dns02 ── BIND secondary — คนละ node กับ dns01 เสมอ
+# ── VM: nuol-dns02 ── BIND secondary — ຄົນລະ node ກັບ dns01 ສະເໝີ
 newvm 2012 nuol-dns02 2 2048 32 20 10.0.20.12 10.0.20.1 nuol-pve02
 ```
 
-หลังปิด Phase 2 แล้ว กลับมาแก้ DNS ของสองตัวนี้ให้ชี้ตัวเอง:
+ຫຼັງປິດ Phase 2 ແລ້ວ ກັບມາແກ້ DNS ຂອງສອງໂຕນີ້ໃຫ້ຊີ້ຕົນເອງ:
 
 ```bash
-# ── VM: nuol-dns01 และ nuol-dns02 ──
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-dns01 ແລະ nuol-dns02 ──
+# 📍 ແລ່ນເທິງ: nuol-pve01
 for id in 2011 2012; do qm set $id --nameserver "10.0.20.11 10.0.20.12"; done
-echo "✅ dns01/02 ชี้ DNS จริงแล้ว (มีผลรอบ regenerate cloud-init)"
+echo "✅ dns01/02 ຊີ້ DNS ແທ້ແລ້ວ (ມີຜົນຮອບ regenerate cloud-init)"
 ```
 
-### 5.2 กลุ่ม PKI — ใช้ใน Phase 3
+### 5.2 ກຸ່ມ PKI — ໃຊ້ໃນ Phase 3
 
 ```bash
-# ── VM: nuol-ca01 ── Intermediate CA + step-ca (ACME ภายใน)
-#     ⚠️ VM นี้ถือ key สำคัญ — จำกัดคนเข้าถึง, ห้ามติดตั้งอย่างอื่นปน
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-ca01 ── Intermediate CA + step-ca (ACME ພາຍໃນ)
+#     ⚠️ VM ນີ້ຖື key ສຳຄັນ — ຈຳກັດຄົນເຂົ້າເຖິງ, ຫ້າມຕິດຕັ້ງຢ່າງອື່ນປົນ
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 2015 nuol-ca01 2 2048 32 20 10.0.20.15 10.0.20.1 nuol-pve01
 ```
 
-> **Root CA ไม่มี VM** — อยู่บนเครื่อง offline/air-gapped เท่านั้น (Phase 3)
+> **Root CA ບໍ່ມີ VM** — ຢູ່ເທິງເຄື່ອງ offline/air-gapped ເທົ່ານັ້ນ (Phase 3)
 
-### 5.3 กลุ่ม Kubernetes — ใช้ใน Phase 5–6
+### 5.3 ກຸ່ມ Kubernetes — ໃຊ້ໃນ Phase 5–6
 
 ```bash
 # ── VM: nuol-k8s-cp01 ── control plane 1 (etcd quorum ⅓)
-# 📍 รันบน: nuol-pve01
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 4011 nuol-k8s-cp01 4 8192 100 40 10.0.40.11 10.0.40.1 nuol-pve01
 
-# ── VM: nuol-k8s-cp02 ── control plane 2 (etcd quorum ⅔) — คนละ node
+# ── VM: nuol-k8s-cp02 ── control plane 2 (etcd quorum ⅔) — ຄົນລະ node
 newvm 4012 nuol-k8s-cp02 4 8192 100 40 10.0.40.12 10.0.40.1 nuol-pve02
 
-# ── VM: nuol-k8s-cp03 ── control plane 3 (etcd quorum 3/3) — node ที่สาม
+# ── VM: nuol-k8s-cp03 ── control plane 3 (etcd quorum 3/3) — node ທີສາມ
 newvm 4013 nuol-k8s-cp03 4 8192 100 40 10.0.40.13 10.0.40.1 nuol-pve03
 
-# ── VM: nuol-k8s-w01 ── worker + Longhorn (disk ก้อนที่ 2 = 300 GB)
+# ── VM: nuol-k8s-w01 ── worker + Longhorn (disk ໜ່ວຍທີ 2 = 300 GB)
 newvm 4021 nuol-k8s-w01 8 32768 100 40 10.0.40.21 10.0.40.1 nuol-pve01
 ssh nuol-pve01 "qm set 4021 --scsi1 ${STORAGE}:300,discard=on,ssd=1"
-echo "✅ เพิ่ม disk Longhorn ให้ nuol-k8s-w01 แล้ว"
+echo "✅ ເພີ່ມ disk Longhorn ໃຫ້ nuol-k8s-w01 ແລ້ວ"
 
-# ── VM: nuol-k8s-w02 ── worker + Longhorn — คนละ node
+# ── VM: nuol-k8s-w02 ── worker + Longhorn — ຄົນລະ node
 newvm 4022 nuol-k8s-w02 8 32768 100 40 10.0.40.22 10.0.40.1 nuol-pve02
 ssh nuol-pve02 "qm set 4022 --scsi1 ${STORAGE}:300,discard=on,ssd=1"
 
-# ── VM: nuol-k8s-w03 ── worker + Longhorn — node ที่สาม
+# ── VM: nuol-k8s-w03 ── worker + Longhorn — node ທີສາມ
 newvm 4023 nuol-k8s-w03 8 32768 100 40 10.0.40.23 10.0.40.1 nuol-pve03
 ssh nuol-pve03 "qm set 4023 --scsi1 ${STORAGE}:300,discard=on,ssd=1"
 ```
 
-> Longhorn replica 3 + worker กระจาย 3 node = ข้อมูล PVC รอด node ดับ 1
-> — ถ้า worker กองอยู่ node เดียว replica ไร้ความหมาย
+> Longhorn replica 3 + worker ກະຈາຍ 3 node = ຂໍ້ມູນ PVC ລອດ node ດັບ 1
+> — ຖ້າ worker ກອງຢູ່ node ດຽວ replica ບໍ່ມີຄວາມໝາຍ
 
-### 5.4 กลุ่ม Edge — ใช้ใน Phase 7
+### 5.4 ກຸ່ມ Edge — ໃຊ້ໃນ Phase 7
 
 ```bash
-# ── VM: nuol-lb01 ── HAProxy MASTER — ถือ VIP 10.0.70.100 (Keepalived)
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-lb01 ── HAProxy MASTER — ຖື VIP 10.0.70.100 (Keepalived)
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 7011 nuol-lb01 2 2048 32 70 10.0.70.11 10.0.70.1 nuol-pve01
 
-# ── VM: nuol-lb02 ── HAProxy BACKUP — คนละ node กับ lb01 เสมอ
+# ── VM: nuol-lb02 ── HAProxy BACKUP — ຄົນລະ node ກັບ lb01 ສະເໝີ
 newvm 7012 nuol-lb02 2 2048 32 70 10.0.70.12 10.0.70.1 nuol-pve02
 ```
 
-### 5.5 กลุ่ม Backup target — ใช้ใน Phase 6/14
+### 5.5 ກຸ່ມ Backup target — ໃຊ້ໃນ Phase 6/14
 
 ```bash
-# ── VM: nuol-s301 ── MinIO S3 (รับ backup: Longhorn/Velero/pgBackRest)
-#     disk ก้อนที่ 2 = 2 TB — แนะนำวางบน storage แยกจาก Ceph ถ้ามี
-#     (backup ไม่ควรตายพร้อมข้อมูลจริง)
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-s301 ── MinIO S3 (ຮັບ backup: Longhorn/Velero/pgBackRest)
+#     disk ໜ່ວຍທີ 2 = 2 TB — ແນະນຳວາງເທິງ storage ແຍກຈາກ Ceph ຖ້າມີ
+#     (backup ບໍ່ຄວນຕາຍພ້ອມຂໍ້ມູນແທ້)
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 9021 nuol-s301 4 8192 32 90 10.0.90.21 10.0.90.1 nuol-pve03
 ssh nuol-pve03 "qm set 9021 --scsi1 ${STORAGE}:2048,discard=on"
-echo "✅ เพิ่ม data disk 2TB ให้ nuol-s301 แล้ว"
+echo "✅ ເພີ່ມ data disk 2TB ໃຫ້ nuol-s301 ແລ້ວ"
 ```
 
-### 5.6 กลุ่ม Identity — ใช้ใน Phase 10
+### 5.6 ກຸ່ມ Identity — ໃຊ້ໃນ Phase 10
 
 ```bash
-# ── VM: nuol-ldap01 ── OpenLDAP mirror A (source of truth บัญชีผู้ใช้)
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-ldap01 ── OpenLDAP mirror A (source of truth ບັນຊີຜູ້ໃຊ້)
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 2021 nuol-ldap01 2 4096 32 20 10.0.20.21 10.0.20.1 nuol-pve01
 
-# ── VM: nuol-ldap02 ── OpenLDAP mirror B — คนละ node กับ ldap01 เสมอ
+# ── VM: nuol-ldap02 ── OpenLDAP mirror B — ຄົນລະ node ກັບ ldap01 ສະເໝີ
 newvm 2022 nuol-ldap02 2 4096 32 20 10.0.20.22 10.0.20.1 nuol-pve02
 
-# ── VM: nuol-idp01 ── Shibboleth IdP (Java — RAM 8GB ขั้นต่ำ)
+# ── VM: nuol-idp01 ── Shibboleth IdP (Java — RAM 8GB ຂັ້ນຕໍ່າ)
 newvm 2025 nuol-idp01 4 8192 48 20 10.0.20.25 10.0.20.1 nuol-pve03
 
-# ── VM: nuol-db01 ── PostgreSQL ของ Keycloak (ตัวแรกที่ต้องมีใน Phase 10)
+# ── VM: nuol-db01 ── PostgreSQL ຂອງ Keycloak (ໂຕທຳອິດທີ່ຕ້ອງມີໃນ Phase 10)
 newvm 2041 nuol-db01 4 8192 100 20 10.0.20.41 10.0.20.1 nuol-pve01
 ```
 
-### 5.7 กลุ่ม RADIUS — ใช้ใน Phase 11
+### 5.7 ກຸ່ມ RADIUS — ໃຊ້ໃນ Phase 11
 
 ```bash
-# ── VM: nuol-rad01 ── FreeRADIUS MASTER — ถือ VIP 10.0.20.100 (Keepalived)
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-rad01 ── FreeRADIUS MASTER — ຖື VIP 10.0.20.100 (Keepalived)
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 2031 nuol-rad01 2 4096 32 20 10.0.20.31 10.0.20.1 nuol-pve01
 
-# ── VM: nuol-rad02 ── FreeRADIUS BACKUP — คนละ node กับ rad01 เสมอ
+# ── VM: nuol-rad02 ── FreeRADIUS BACKUP — ຄົນລະ node ກັບ rad01 ສະເໝີ
 newvm 2032 nuol-rad02 2 4096 32 20 10.0.20.32 10.0.20.1 nuol-pve02
 ```
 
-### 5.8 กลุ่ม Database แอปพลิเคชัน — ใช้ใน Phase 12
+### 5.8 ກຸ່ມ Database ຂອງແອັບພລິເຄຊັນ — ໃຊ້ໃນ Phase 12
 
 ```bash
-# ── VM: nuol-db02 ── PostgreSQL ของ Moodle (LMS — โหลดหนักช่วงสอบ)
-# 📍 รันบน: nuol-pve01
+# ── VM: nuol-db02 ── PostgreSQL ຂອງ Moodle (LMS — load ໜັກຊ່ວງເສັງ)
+# 📍 ແລ່ນເທິງ: nuol-pve01
 newvm 2042 nuol-db02 4 8192 150 20 10.0.20.42 10.0.20.1 nuol-pve02
 
-# ── VM: nuol-db03 ── PostgreSQL ของ Nextcloud
+# ── VM: nuol-db03 ── PostgreSQL ຂອງ Nextcloud
 newvm 2043 nuol-db03 4 8192 150 20 10.0.20.43 10.0.20.1 nuol-pve03
 
-# ── VM: nuol-db04 ── PostgreSQL ของ GitLab (RAM เยอะสุดในกลุ่ม DB)
+# ── VM: nuol-db04 ── PostgreSQL ຂອງ GitLab (RAM ຫຼາຍສຸດໃນກຸ່ມ DB)
 newvm 2044 nuol-db04 4 16384 200 20 10.0.20.44 10.0.20.1 nuol-pve01
 
-# ── VM: nuol-db05 ── PostgreSQL ของ Wiki.js (เบาสุด)
+# ── VM: nuol-db05 ── PostgreSQL ຂອງ Wiki.js (ເບົາສຸດ)
 newvm 2045 nuol-db05 2 4096 50 20 10.0.20.45 10.0.20.1 nuol-pve02
 
-# ── VM: nuol-db06 ── PostgreSQL ของ Zammad + OHEIF Control Panel
+# ── VM: nuol-db06 ── PostgreSQL ຂອງ Zammad + OHEIF Control Panel
 newvm 2046 nuol-db06 4 8192 100 20 10.0.20.46 10.0.20.1 nuol-pve03
 ```
 
 ---
 
-## 6. Base Configuration (ทำใน VM ทุกตัว หลัง boot ครั้งแรก)
+## 6. Base Configuration (ເຮັດໃນ VM ທຸກໂຕ ຫຼັງ boot ຄັ້ງທຳອິດ)
 
-รอบแรก SSH จาก jump host: `ssh oheif@<IP>` (key จาก §2)
+ຮອບທຳອິດ SSH ຈາກ jump host: `ssh oheif@<IP>` (key ຈາກ §2)
 
 ```bash
-# ── VM: ทุกตัว (nuol-dns01 … nuol-db06) ──
-# 📍 รันบน: ภายใน VM แต่ละตัว (ผ่าน nuol-mgmt01)
+# ── VM: ທຸກໂຕ (nuol-dns01 … nuol-db06) ──
+# 📍 ແລ່ນເທິງ: ພາຍໃນ VM ແຕ່ລະໂຕ (ຜ່ານ nuol-mgmt01)
 sudo -i
 
-# 6.1 hostname + เวลา (cloud-init ตั้ง hostname ให้แล้ว — ตรวจซ้ำ)
-hostnamectl                                   # ต้องตรงชื่อ VM
+# 6.1 hostname + ເວລາ (cloud-init ຕັ້ງ hostname ໃຫ້ແລ້ວ — ກວດຊ້ຳ)
+hostnamectl                                   # ຕ້ອງກົງຊື່ VM
 timedatectl set-timezone Asia/Vientiane
 timedatectl set-ntp true
 
-# 6.2 อัปเดต + ของพื้นฐาน + guest agent (จำเป็น — PBS ใช้ freeze/thaw)
+# 6.2 update + ຂອງພື້ນຖານ + guest agent (ຈຳເປັນ — PBS ໃຊ້ freeze/thaw)
 apt update && apt full-upgrade -y
 apt install -y qemu-guest-agent curl wget vim htop ufw prometheus-node-exporter
 systemctl enable --now qemu-guest-agent prometheus-node-exporter
@@ -313,144 +313,144 @@ sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd
 sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config
 systemctl restart ssh
 
-# 6.4 firewall ระดับ VM (ชั้นในสุด — ชั้นนอกคือ ACL ระหว่าง VLAN)
+# 6.4 firewall ລະດັບ VM (ຊັ້ນໃນສຸດ — ຊັ້ນນອກຄື ACL ລະຫວ່າງ VLAN)
 ufw default deny incoming
-ufw allow from 10.0.10.0/24 to any port 22 proto tcp    # SSH จาก jump/VLAN10
+ufw allow from 10.0.10.0/24 to any port 22 proto tcp    # SSH ຈາກ jump/VLAN10
 ufw allow from 10.0.80.0/24 to any port 9100 proto tcp  # node_exporter
 ufw --force enable
 
-# 6.5 ติดตั้ง trust ของ PKI สถาบัน (หลัง Phase 3 — ข้ามได้ถ้ายังไม่ถึง)
-# คัดลอก root.crt + intermediate.crt มาที่ /usr/local/share/ca-certificates/
+# 6.5 ຕິດຕັ້ງ trust ຂອງ PKI ສະຖາບັນ (ຫຼັງ Phase 3 — ຂ້າມໄດ້ຖ້າຍັງບໍ່ຮອດ)
+# ຄັດລອກ root.crt + intermediate.crt ມາທີ່ /usr/local/share/ca-certificates/
 update-ca-certificates
 
-echo "✅ base config เสร็จ: $(hostname) ($(hostname -I | awk '{print $1}'))"
+echo "✅ base config ສຳເລັດ: $(hostname) ($(hostname -I | awk '{print $1}'))"
 ```
 
-**Port เพิ่มเติมต่อบทบาท** (เปิดเพิ่มตอนถึง Phase ของมัน):
+**Port ເພີ່ມເຕີມຕໍ່ບົດບາດ** (ເປີດເພີ່ມຕອນຮອດ Phase ຂອງມັນ):
 
-| ── VM ── | เปิดเพิ่ม |
+| ── VM ── | ເປີດເພີ່ມ |
 |-----------|-----------|
-| nuol-dns01/02 | `ufw allow 53` (udp+tcp จากทุก VLAN) |
+| nuol-dns01/02 | `ufw allow 53` (udp+tcp ຈາກທຸກ VLAN) |
 | nuol-ca01 | `ufw allow from 10.0.0.0/16 to any port 8443` (ACME) |
-| nuol-ldap01/02 | `ufw allow from 10.0.20.0/24 to any port 636`, จาก VLAN 40 ด้วย |
-| nuol-idp01 | `ufw allow from 10.0.70.0/24 to any port 443` (ผ่าน edge) |
-| nuol-rad01/02 | `ufw allow 1812,1813/udp` (จาก VLAN 50/60/WAN-FLR ผ่าน ACL) |
-| nuol-db01–06 | `ufw allow from 10.0.40.0/24 to any port 5432` (+ VLAN 20 เฉพาะคู่ที่เกี่ยว) |
+| nuol-ldap01/02 | `ufw allow from 10.0.20.0/24 to any port 636`, ຈາກ VLAN 40 ນຳ |
+| nuol-idp01 | `ufw allow from 10.0.70.0/24 to any port 443` (ຜ່ານ edge) |
+| nuol-rad01/02 | `ufw allow 1812,1813/udp` (ຈາກ VLAN 50/60/WAN-FLR ຜ່ານ ACL) |
+| nuol-db01–06 | `ufw allow from 10.0.40.0/24 to any port 5432` (+ VLAN 20 ສະເພາະຄູ່ທີ່ກ່ຽວ) |
 | nuol-lb01/02 | `ufw allow 80,443` + `ufw allow from 10.0.70.0/24 proto vrrp` (keepalived) |
-| nuol-k8s-* | **ปิด ufw** (`ufw disable`) — ให้ Cilium NetworkPolicy คุมแทน |
+| nuol-k8s-* | **ປິດ ufw** (`ufw disable`) — ໃຫ້ Cilium NetworkPolicy ຄຸມແທນ |
 | nuol-s301 | `ufw allow from 10.0.20.0/24,10.0.40.0/24,10.0.90.0/24 to any port 9000` |
 
-### disk ก้อนที่สอง (เฉพาะ VM ที่มี)
+### disk ໜ່ວຍທີສອງ (ສະເພາະ VM ທີ່ມີ)
 
 ```bash
 # ── VM: nuol-k8s-w01, w02, w03 ── (300 GB → Longhorn)
 mkfs.ext4 /dev/sdb && mkdir -p /var/lib/longhorn
 echo "/dev/sdb /var/lib/longhorn ext4 defaults 0 2" >> /etc/fstab && mount -a
-df -h /var/lib/longhorn && echo "✅ Longhorn disk พร้อม: $(hostname)"
+df -h /var/lib/longhorn && echo "✅ Longhorn disk ພ້ອມ: $(hostname)"
 
 # ── VM: nuol-s301 ── (2 TB → MinIO data)
 mkfs.xfs /dev/sdb && mkdir -p /srv/minio
 echo "/dev/sdb /srv/minio xfs defaults 0 2" >> /etc/fstab && mount -a
-df -h /srv/minio && echo "✅ MinIO disk พร้อม: $(hostname)"
+df -h /srv/minio && echo "✅ MinIO disk ພ້ອມ: $(hostname)"
 ```
 
 ---
 
-## 7. ตั้งค่า Proxmox ต่อ VM (start order · HA · backup)
+## 7. ຕັ້ງຄ່າ Proxmox ຕໍ່ VM (start order · HA · backup)
 
-### 7.1 Start/Shutdown order (ไฟดับ-ไฟมา ตามลำดับ Phase 1 Ch.4)
+### 7.1 Start/Shutdown order (ໄຟດັບ-ໄຟມາ ຕາມລຳດັບ Phase 1 Ch.4)
 
 ```bash
-# 📍 รันบน: nuol-pve01
-# order น้อย = เปิดก่อน / ปิดทีหลัง
-# ── ลำดับ 1: DNS ──          nuol-dns01, nuol-dns02
+# 📍 ແລ່ນເທິງ: nuol-pve01
+# order ນ້ອຍ = ເປີດກ່ອນ / ປິດທີຫຼັງ
+# ── ລຳດັບ 1: DNS ──          nuol-dns01, nuol-dns02
 for id in 2011 2012; do qm set $id --startup order=1,up=30; done
-# ── ลำดับ 2: CA + DB + LDAP ── nuol-ca01, nuol-db01-06, nuol-ldap01/02
+# ── ລຳດັບ 2: CA + DB + LDAP ── nuol-ca01, nuol-db01-06, nuol-ldap01/02
 for id in 2015 2041 2042 2043 2044 2045 2046 2021 2022; do qm set $id --startup order=2,up=30; done
-# ── ลำดับ 3: Identity/RADIUS ── nuol-idp01, nuol-rad01/02
+# ── ລຳດັບ 3: Identity/RADIUS ── nuol-idp01, nuol-rad01/02
 for id in 2025 2031 2032; do qm set $id --startup order=3,up=20; done
-# ── ลำดับ 4: Kubernetes ──    cp01-03 ก่อน แล้ว worker
+# ── ລຳດັບ 4: Kubernetes ──    cp01-03 ກ່ອນ ແລ້ວ worker
 for id in 4011 4012 4013; do qm set $id --startup order=4,up=60; done
 for id in 4021 4022 4023; do qm set $id --startup order=5,up=30; done
-# ── ลำดับ 6: Edge + Backup ── nuol-lb01/02, nuol-s301
+# ── ລຳດັບ 6: Edge + Backup ── nuol-lb01/02, nuol-s301
 for id in 7011 7012 9021; do qm set $id --startup order=6; done
-echo "✅ start order ครบทุก VM"
+echo "✅ start order ຄົບທຸກ VM"
 ```
 
-### 7.2 HA (VM สำคัญย้าย node เองเมื่อ host ดับ)
+### 7.2 HA (VM ສຳຄັນຍ້າຍ node ເອງເມື່ອ host ດັບ)
 
 ```bash
-# 📍 รันบน: nuol-pve01
-# ทุก VM ยกเว้น k8s worker (K8s ดูแลตัวเองด้วย replica อยู่แล้ว)
+# 📍 ແລ່ນເທິງ: nuol-pve01
+# ທຸກ VM ຍົກເວັ້ນ k8s worker (K8s ເບິ່ງແຍງຕົນເອງດ້ວຍ replica ຢູ່ແລ້ວ)
 for id in 2011 2012 2015 2021 2022 2025 2031 2032 \
           2041 2042 2043 2044 2045 2046 \
           4011 4012 4013 7011 7012 9021; do
   ha-manager add vm:$id --group prod --state started
 done
 ha-manager status | head -25
-echo "✅ HA ครบ"
+echo "✅ HA ຄົບ"
 ```
 
-> ⚠️ HA จะ restart VM บน node อื่นเมื่อ host ตาย — แต่**คู่ HA ระดับแอป
-> ห้ามไปกองรวมกัน**: ตรวจว่า dns01/02, ldap01/02, rad01/02, lb01/02
-> และ cp01/02/03 อยู่คนละ node เสมอหลังทุกเหตุการณ์ failover
+> ⚠️ HA ຈະ restart VM ເທິງ node ອື່ນເມື່ອ host ຕາຍ — ແຕ່**ຄູ່ HA ລະດັບແອັບ
+> ຫ້າມໄປກອງລວມກັນ**: ກວດວ່າ dns01/02, ldap01/02, rad01/02, lb01/02
+> ແລະ cp01/02/03 ຢູ່ຄົນລະ node ສະເໝີ ຫຼັງທຸກເຫດການ failover
 
 ### 7.3 Backup job (PBS)
 
 ```bash
-# 📍 รันบน: nuol-pve01 — ทุก VM เข้า job รายวัน 01:00 (จาก Phase 4 Step 6)
-# Datacenter → Backup → เลือก All, storage pbs-main, schedule 01:00
-# ตรวจว่า 23 VM อยู่ใน job ครบ:
+# 📍 ແລ່ນເທິງ: nuol-pve01 — ທຸກ VM ເຂົ້າ job ລາຍວັນ 01:00 (ຈາກ Phase 4 Step 6)
+# Datacenter → Backup → ເລືອກ All, storage pbs-main, schedule 01:00
+# ກວດວ່າ 23 VM ຢູ່ໃນ job ຄົບ:
 pvesh get /cluster/backup --output-format json | python3 -m json.tool | grep -c vmid
-echo "✅ backup job ครอบทุก VM"
+echo "✅ backup job ກວມທຸກ VM"
 ```
 
 ---
 
-## 8. ✅ ตรวจสอบรวม (ปิดภาคผนวกนี้)
+## 8. ✅ ກວດສອບລວມ (ປິດພາກຜະໜວກນີ້)
 
 ```bash
-# 📍 รันบน: nuol-mgmt01 (10.0.10.10)
-# 8.1 — VM ครบ 23 ตัว สถานะ running
-ssh nuol-pve01 "qm list | grep -c running"        # นับรวมทั้ง cluster ต้องได้ 23
+# 📍 ແລ່ນເທິງ: nuol-mgmt01 (10.0.10.10)
+# 8.1 — VM ຄົບ 23 ໂຕ ສະຖານະ running
+ssh nuol-pve01 "qm list | grep -c running"        # ນັບລວມທັງ cluster ຕ້ອງໄດ້ 23
 
-# 8.2 — ping + SSH ทุกตัวด้วยชื่อ (DNS ภายในต้องทำงาน — หลัง Phase 2)
+# 8.2 — ping + SSH ທຸກໂຕດ້ວຍຊື່ (DNS ພາຍໃນຕ້ອງເຮັດວຽກ — ຫຼັງ Phase 2)
 for h in nuol-dns01 nuol-dns02 nuol-ca01 nuol-ldap01 nuol-ldap02 nuol-idp01 \
          nuol-rad01 nuol-rad02 nuol-db01 nuol-db02 nuol-db03 nuol-db04 \
          nuol-db05 nuol-db06 nuol-k8s-cp01 nuol-k8s-cp02 nuol-k8s-cp03 \
          nuol-k8s-w01 nuol-k8s-w02 nuol-k8s-w03 nuol-lb01 nuol-lb02 nuol-s301; do
   ssh -o ConnectTimeout=5 oheif@${h}.int.nuol.edu.la \
     'echo "✅ $(hostname) | $(hostname -I | awk "{print \$1}") | $(timedatectl show -p Timezone --value)"' \
-    || echo "❌ ${h} ไม่ตอบ"
+    || echo "❌ ${h} ບໍ່ຕອບ"
 done
 
-# 8.3 — คู่ HA อยู่คนละ node
+# 8.3 — ຄູ່ HA ຢູ່ຄົນລະ node
 ssh nuol-pve01 'for p in "2011 2012" "2021 2022" "2031 2032" "7011 7012"; do
   set -- $p
   n1=$(pvesh get /cluster/resources --type vm --output-format json | python3 -c "import sys,json;d=json.load(sys.stdin);print([v[\"node\"] for v in d if v[\"vmid\"]==$1][0])")
   n2=$(pvesh get /cluster/resources --type vm --output-format json | python3 -c "import sys,json;d=json.load(sys.stdin);print([v[\"node\"] for v in d if v[\"vmid\"]==$2][0])")
-  [ "$n1" != "$n2" ] && echo "✅ $1/$2 คนละ node ($n1/$n2)" || echo "❌ $1/$2 กองอยู่ $n1"
+  [ "$n1" != "$n2" ] && echo "✅ $1/$2 ຄົນລະ node ($n1/$n2)" || echo "❌ $1/$2 ກອງຢູ່ $n1"
 done'
-echo "✅ การติดตั้ง VM ทั้งหมดผ่าน"
+echo "✅ ການຕິດຕັ້ງ VM ທັງໝົດຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- SSH private key ของทีม admin (คู่กับ `oheif-admin.pub`)
-- ตาราง VMID ↔ ชื่อ ↔ IP ↔ node (commit ไฟล์นี้ + `docs/evidence/ipam.md`)
-- รหัส root ภายใน VM ไม่มี (login ด้วย key เท่านั้น) — บันทึกไว้ว่า
-  ทางเข้า recovery คือ Proxmox console
+- SSH private key ຂອງທີມ admin (ຄູ່ກັບ `oheif-admin.pub`)
+- ຕາຕະລາງ VMID ↔ ຊື່ ↔ IP ↔ node (commit ໄຟລ໌ນີ້ + `docs/evidence/ipam.md`)
+- ລະຫັດ root ພາຍໃນ VM ບໍ່ມີ (login ດ້ວຍ key ເທົ່ານັ້ນ) — ບັນທຶກໄວ້ວ່າ
+  ທາງເຂົ້າ recovery ຄື Proxmox console
 
 ---
 
-## ✅ Checklist ปิด (VM Installation)
+## ✅ Checklist ປິດ (VM Installation)
 
-- [ ] Template 9000 สร้างแล้ว, VM ทั้ง 23 ตัว running ครบ
-- [ ] ทุก VM: ชื่อ/IP/VLAN tag/VMID ตรงตารางใน §1 ทั้งหมด
-- [ ] Base config (§6) ครบทุกตัว — guest agent + node_exporter ขึ้น
-- [ ] Disk ก้อนสอง mount แล้ว (k8s-w01–03, s301)
-- [ ] Start order + HA + backup job ตั้งครบ (§7)
-- [ ] คู่ HA ทุกคู่อยู่คนละ Proxmox node (ตรวจด้วย 8.3)
-- [ ] ตรวจสอบรวม §8 ผ่านทุกข้อ
+- [ ] Template 9000 ສ້າງແລ້ວ, VM ທັງ 23 ໂຕ running ຄົບ
+- [ ] ທຸກ VM: ຊື່/IP/VLAN tag/VMID ກົງຕາຕະລາງໃນ §1 ທັງໝົດ
+- [ ] Base config (§6) ຄົບທຸກໂຕ — guest agent + node_exporter ຂຶ້ນ
+- [ ] Disk ໜ່ວຍທີສອງ mount ແລ້ວ (k8s-w01–03, s301)
+- [ ] Start order + HA + backup job ຕັ້ງຄົບ (§7)
+- [ ] ຄູ່ HA ທຸກຄູ່ຢູ່ຄົນລະ Proxmox node (ກວດດ້ວຍ 8.3)
+- [ ] ກວດສອບລວມ §8 ຜ່ານທຸກຂໍ້
 
-→ กลับไป [Phase 4 — Proxmox](README.md) · ไปต่อ [Phase 5 — Kubernetes](../phase-05-kubernetes/README.md)
+→ ກັບໄປ [Phase 4 — Proxmox](README.md) · ໄປຕໍ່ [Phase 5 — Kubernetes](../phase-05-kubernetes/README.md)

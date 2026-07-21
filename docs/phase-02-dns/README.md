@@ -1,24 +1,24 @@
 # Phase 2 — DNS
 
-ติดตั้ง DNS สามส่วน: **Internal DNS**, **External DNS**, และ **Split DNS**
-ด้วย BIND 9 (views) บน VM คู่ HA
+ຕິດຕັ້ງ DNS ສາມສ່ວນ: **Internal DNS**, **External DNS** ແລະ **Split DNS**
+ດ້ວຍ BIND 9 (views) ເທິງ VM ຄູ່ HA
 
 ## Prerequisites
 
-- Phase 1 เสร็จ: VLAN + IP plan ใช้งานได้
-- Proxmox ยังไม่ติดตั้ง (Phase 4)? สร้าง VM ชั่วคราวบนเครื่องใดก็ได้ก่อน
-  แล้วย้ายเข้า cluster ทีหลังได้ — แต่แนะนำทำ Phase 4 ระดับ single node
-  ก่อนเพื่อให้ dns01/02 เป็น VM ถาวรตั้งแต่แรก
+- Phase 1 ສຳເລັດ: VLAN + IP plan ໃຊ້ງານໄດ້
+- Proxmox ຍັງບໍ່ຕິດຕັ້ງ (Phase 4)? ສ້າງ VM ຊົ່ວຄາວເທິງເຄື່ອງໃດກໍໄດ້ກ່ອນ
+  ແລ້ວຍ້າຍເຂົ້າ cluster ພາຍຫຼັງໄດ້ — ແຕ່ແນະນຳເຮັດ Phase 4 ລະດັບ single node
+  ກ່ອນ ເພື່ອໃຫ້ dns01/02 ເປັນ VM ຖາວອນຕັ້ງແຕ່ທຳອິດ
 
-| VM | IP | บทบาท |
+| VM | IP | ບົດບາດ |
 |----|----|--------|
 | nuol-dns01 | 10.0.20.11 | Primary (internal + external views) |
 | nuol-dns02 | 10.0.20.12 | Secondary |
 
-## ⚙️ กำหนดค่าก่อนเริ่ม
+## ⚙️ ກຳນົດຄ່າກ່ອນເລີ່ມ
 
 ```bash
-# 📍 รันบน: nuol-dns01 (10.0.20.11)
+# 📍 ແລ່ນເທິງ: nuol-dns01 (10.0.20.11)
 cat > /root/dns-vars.env << EOF
 DOMAIN="nuol.edu.la"
 INT_ZONE="int.nuol.edu.la"
@@ -27,29 +27,29 @@ DNS2="10.0.20.12"
 TSIG_KEY="$(openssl rand -base64 32)"
 EOF
 chmod 600 /root/dns-vars.env
-echo "✅ สร้าง dns-vars.env แล้ว"
+echo "✅ ສ້າງ dns-vars.env ແລ້ວ"
 ```
 
-## Step 1 — ติดตั้ง BIND ทั้งสองเครื่อง
+## Step 1 — ຕິດຕັ້ງ BIND ທັງສອງເຄື່ອງ
 
 ```bash
-# 📍 รันบน: nuol-dns01 และ nuol-dns02
+# 📍 ແລ່ນເທິງ: nuol-dns01 ແລະ nuol-dns02
 apt update && apt install -y bind9 bind9-utils
 systemctl enable named
-echo "✅ ติดตั้ง BIND แล้ว: $(hostname)"
+echo "✅ ຕິດຕັ້ງ BIND ແລ້ວ: $(hostname)"
 ```
 
-## Step 2 — Split DNS ด้วย views
+## Step 2 — Split DNS ດ້ວຍ views
 
-หลักการ: **ชื่อเดียว ตอบต่างกันตามผู้ถาม**
+ຫຼັກການ: **ຊື່ດຽວ ຕອບຕ່າງກັນຕາມຜູ້ຖາມ**
 
-- client ภายใน (10.0.0.0/16) ถาม `moodle.nuol.edu.la` → ได้ **10.0.70.100**
-  (Edge VIP ภายใน) + resolve `*.int.nuol.edu.la` ได้ + recursion ได้
-- client ภายนอกถามชื่อเดียวกัน → ได้ **public IP** และไม่เห็น zone ภายใน,
-  ไม่มี recursion
+- client ພາຍໃນ (10.0.0.0/16) ຖາມ `moodle.nuol.edu.la` → ໄດ້ **10.0.70.100**
+  (Edge VIP ພາຍໃນ) + resolve `*.int.nuol.edu.la` ໄດ້ + recursion ໄດ້
+- client ພາຍນອກຖາມຊື່ດຽວກັນ → ໄດ້ **public IP** ແລະ ບໍ່ເຫັນ zone ພາຍໃນ,
+  ບໍ່ມີ recursion
 
 ```bash
-# 📍 รันบน: nuol-dns01 (10.0.20.11)
+# 📍 ແລ່ນເທິງ: nuol-dns01 (10.0.20.11)
 source /root/dns-vars.env
 cat > /etc/bind/named.conf.local << EOF
 key "xfer-key" { algorithm hmac-sha256; secret "${TSIG_KEY}"; };
@@ -74,16 +74,16 @@ view "external" {
                        allow-transfer { key xfer-key; }; };
 };
 EOF
-echo "✅ กำหนด views แล้ว"
+echo "✅ ກຳນົດ views ແລ້ວ"
 ```
 
 ## Step 3 — Zone files
 
 ```bash
-# 📍 รันบน: nuol-dns01 (10.0.20.11)
+# 📍 ແລ່ນເທິງ: nuol-dns01 (10.0.20.11)
 source /root/dns-vars.env && mkdir -p /etc/bind/zones
 
-# Internal view ของ zone หลัก — service ชี้ Edge VIP ภายใน
+# Internal view ຂອງ zone ຫຼັກ — service ຊີ້ Edge VIP ພາຍໃນ
 cat > /etc/bind/zones/db.${DOMAIN}.internal << EOF
 \$TTL 3600
 @ IN SOA nuol-dns01.${INT_ZONE}. admin.${DOMAIN}. ( $(date +%Y%m%d)01 3600 900 604800 300 )
@@ -102,7 +102,7 @@ panel     IN A  10.0.70.100
 vault     IN A  10.0.70.100
 EOF
 
-# Internal-only zone — infra ทุกเครื่อง
+# Internal-only zone — infra ທຸກເຄື່ອງ
 cat > /etc/bind/zones/db.${INT_ZONE} << EOF
 \$TTL 3600
 @ IN SOA nuol-dns01.${INT_ZONE}. admin.${DOMAIN}. ( $(date +%Y%m%d)01 3600 900 604800 300 )
@@ -127,7 +127,7 @@ edge-vip     IN A 10.0.70.100
 nuol-pbs01   IN A 10.0.90.11
 EOF
 
-# External view — เฉพาะชื่อ public, ชี้ public IP (แก้ x.x.x.x เป็นของจริง)
+# External view — ສະເພາະຊື່ public, ຊີ້ public IP (ແກ້ x.x.x.x ເປັນຂອງແທ້)
 cat > /etc/bind/zones/db.${DOMAIN}.external << EOF
 \$TTL 3600
 @ IN SOA ns1.${DOMAIN}. admin.${DOMAIN}. ( $(date +%Y%m%d)01 3600 900 604800 300 )
@@ -138,58 +138,58 @@ ns2      IN A  x.x.x.y
 moodle   IN A  x.x.x.z
 sso      IN A  x.x.x.z
 idp      IN A  x.x.x.z
-eduroam-tlrs IN A x.x.x.w   ; RADIUS (ถ้าเปิด roaming เข้าโดยตรง)
+eduroam-tlrs IN A x.x.x.w   ; RADIUS (ຖ້າເປີດ roaming ເຂົ້າໂດຍກົງ)
 EOF
 
 named-checkconf && named-checkzone ${DOMAIN} /etc/bind/zones/db.${DOMAIN}.internal
 systemctl restart named
-echo "✅ zone files พร้อม"
+echo "✅ zone files ພ້ອມ"
 ```
 
-> **หมายเหตุ External DNS:** ถ้าสถาบันไม่มี public IP พอสำหรับ ns1/ns2
-> ให้ host external zone ไว้กับผู้ให้บริการ DNS ภายนอก แล้วใช้ BIND
-> เฉพาะ internal view — โครงสร้าง split ยังคงเดิม
+> **ໝາຍເຫດ External DNS:** ຖ້າສະຖາບັນບໍ່ມີ public IP ພໍສຳລັບ ns1/ns2
+> ໃຫ້ host external zone ໄວ້ກັບຜູ້ໃຫ້ບໍລິການ DNS ພາຍນອກ ແລ້ວໃຊ້ BIND
+> ສະເພາະ internal view — ໂຄງສ້າງ split ຍັງຄົງເດີມ
 
 ## Step 4 — Secondary (nuol-dns02)
 
 ```bash
-# 📍 รันบน: nuol-dns02 (10.0.20.12)
-# named.conf.local เหมือน dns01 แต่ทุก zone เป็น
+# 📍 ແລ່ນເທິງ: nuol-dns02 (10.0.20.12)
+# named.conf.local ຄືກັບ dns01 ແຕ່ທຸກ zone ເປັນ
 #   type secondary; primaries { 10.0.20.11 key xfer-key; };
 systemctl restart named
-echo "✅ secondary sync แล้ว: $(rndc zonestatus ${INT_ZONE} | grep serial)"
+echo "✅ secondary sync ແລ້ວ: $(rndc zonestatus ${INT_ZONE} | grep serial)"
 ```
 
-## Step 5 — ชี้ client ทั้งระบบ
+## Step 5 — ຊີ້ client ທັງລະບົບ
 
-- DHCP (VLAN 50/60) แจก DNS = 10.0.20.11, 10.0.20.12
-- ทุก VM/host static ใส่ nameserver ทั้งสองตัว
-- Firewall: อนุญาต 53/udp,tcp จากทุก VLAN → dns01/02 (ตาม flow matrix Phase 1)
+- DHCP (VLAN 50/60) ແຈກ DNS = 10.0.20.11, 10.0.20.12
+- ທຸກ VM/host static ໃສ່ nameserver ທັງສອງໂຕ
+- Firewall: ອະນຸຍາດ 53/udp,tcp ຈາກທຸກ VLAN → dns01/02 (ຕາມ flow matrix Phase 1)
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 📍 รันบน: nuol-mgmt01
-dig @10.0.20.11 moodle.nuol.edu.la +short       # ต้องได้ 10.0.70.100
-dig @10.0.20.12 nuol-pbs01.int.nuol.edu.la +short # ต้องได้ 10.0.90.11
-dig @10.0.20.11 google.com +short                # recursion ภายในต้องทำงาน
-# จากเครื่องนอก (ผ่าน public IP): ถาม int.nuol.edu.la ต้อง REFUSED
-echo "✅ Phase 2 ผ่าน"
+# 📍 ແລ່ນເທິງ: nuol-mgmt01
+dig @10.0.20.11 moodle.nuol.edu.la +short       # ຕ້ອງໄດ້ 10.0.70.100
+dig @10.0.20.12 nuol-pbs01.int.nuol.edu.la +short # ຕ້ອງໄດ້ 10.0.90.11
+dig @10.0.20.11 google.com +short                # recursion ພາຍໃນຕ້ອງເຮັດວຽກ
+# ຈາກເຄື່ອງນອກ (ຜ່ານ public IP): ຖາມ int.nuol.edu.la ຕ້ອງ REFUSED
+echo "✅ Phase 2 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
 - `TSIG_KEY` (zone transfer key)
-- Serial format ที่ใช้ (`YYYYMMDDnn`)
+- Serial format ທີ່ໃຊ້ (`YYYYMMDDnn`)
 
 ---
 
-## ✅ Checklist ปิด Phase 2
+## ✅ Checklist ປິດ Phase 2
 
-- [ ] Internal view ตอบ zone ภายใน + recursion เฉพาะ 10.0.0.0/16
-- [ ] External view ตอบเฉพาะชื่อ public, no recursion
-- [ ] Secondary รับ zone transfer ด้วย TSIG แล้ว
-- [ ] ดับ dns01 → ระบบยัง resolve ผ่าน dns02 ได้
-- [ ] Registrar ชี้ NS มาที่ ns1/ns2 (หรือ external provider) แล้ว
+- [ ] Internal view ຕອບ zone ພາຍໃນ + recursion ສະເພາະ 10.0.0.0/16
+- [ ] External view ຕອບສະເພາະຊື່ public, no recursion
+- [ ] Secondary ຮັບ zone transfer ດ້ວຍ TSIG ແລ້ວ
+- [ ] ດັບ dns01 → ລະບົບຍັງ resolve ຜ່ານ dns02 ໄດ້
+- [ ] Registrar ຊີ້ NS ມາທີ່ ns1/ns2 (ຫຼື external provider) ແລ້ວ
 
-→ ต่อไป: [Phase 3 — PKI](../phase-03-pki/README.md)
+→ ຕໍ່ໄປ: [Phase 3 — PKI](../phase-03-pki/README.md)

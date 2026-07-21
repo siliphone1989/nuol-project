@@ -1,47 +1,47 @@
 # Phase 10 — Identity
 
-สายอัตลักษณ์ทั้งหมดของสถาบัน:
+ສາຍອັດຕະລັກທັງໝົດຂອງສະຖາບັນ:
 
 ```
 Google Workspace
       ↓  (federation / sync)
-   Keycloak          ← SSO กลาง (OIDC/SAML) ของทุกแอป
+   Keycloak          ← SSO ກາງ (OIDC/SAML) ຂອງທຸກແອັບ
       ↓
-    LDAP             ← source of truth บัญชีผู้ใช้
+    LDAP             ← source of truth ບັນຊີຜູ້ໃຊ້
       ↓
-  FreeRADIUS         ← WiFi 802.1X (Phase 11 ใช้ต่อ)
+  FreeRADIUS         ← WiFi 802.1X (Phase 11 ໃຊ້ຕໍ່)
       ↓
-  Shibboleth         ← SAML IdP มาตรฐานการศึกษา
+  Shibboleth         ← SAML IdP ມາດຕະຖານການສຶກສາ
       ↓
-   eduGAIN           ← federation การศึกษาระดับโลก
+   eduGAIN           ← federation ການສຶກສາລະດັບໂລກ
 ```
 
-> หมายเหตุ: ชื่อ federation สากลสะกด **eduGAIN** — เอกสารนี้ใช้ตามนั้น
+> ໝາຍເຫດ: ຊື່ federation ສາກົນສະກົດ **eduGAIN** — ເອກະສານນີ້ໃຊ້ຕາມນັ້ນ
 
-## หลักการออกแบบ
+## ຫຼັກການອອກແບບ
 
-- **LDAP (OpenLDAP) เป็น source of truth** — ทุกระบบอ่านจาก LDAP
-- **Keycloak เป็น SSO hub** — federate LDAP เป็น user store และรับ
-  Google Workspace เป็น upstream IdP (ผู้ใช้ login ด้วยบัญชี Google
-  ของสถาบันได้)
-- **Shibboleth IdP แยกจาก Keycloak** — เพราะ eduGAIN ต้องการ SAML IdP
-  ที่รองรับ attribute/entity category มาตรฐาน (REFEDS) เต็มรูปแบบ
-  → Shibboleth อ่าน LDAP ตัวเดียวกัน
-- ผู้ใช้ 1 คน = 1 entry ใน LDAP = ทุกบริการ
+- **LDAP (OpenLDAP) ເປັນ source of truth** — ທຸກລະບົບອ່ານຈາກ LDAP
+- **Keycloak ເປັນ SSO hub** — federate LDAP ເປັນ user store ແລະ ຮັບ
+  Google Workspace ເປັນ upstream IdP (ຜູ້ໃຊ້ login ດ້ວຍບັນຊີ Google
+  ຂອງສະຖາບັນໄດ້)
+- **Shibboleth IdP ແຍກຈາກ Keycloak** — ເພາະ eduGAIN ຕ້ອງການ SAML IdP
+  ທີ່ຮອງຮັບ attribute/entity category ມາດຕະຖານ (REFEDS) ເຕັມຮູບແບບ
+  → Shibboleth ອ່ານ LDAP ໂຕດຽວກັນ
+- ຜູ້ໃຊ້ 1 ຄົນ = 1 entry ໃນ LDAP = ທຸກບໍລິການ
 
 ## VM Inventory (VLAN 20)
 
-| VM | IP | บทบาท |
+| VM | IP | ບົດບາດ |
 |----|----|--------|
 | nuol-ldap01/02 | 10.0.20.21–22 | OpenLDAP (mirror mode) |
 | nuol-idp01 | 10.0.20.25 | Shibboleth IdP |
-| nuol-rad01/02 | 10.0.20.31–32 | FreeRADIUS (config ใน Phase 11) |
-| Keycloak | บน K8s (namespace `keycloak`) | SSO — DB บน nuol-db01 |
+| nuol-rad01/02 | 10.0.20.31–32 | FreeRADIUS (config ໃນ Phase 11) |
+| Keycloak | ເທິງ K8s (namespace `keycloak`) | SSO — DB ເທິງ nuol-db01 |
 
-## ⚙️ กำหนดค่าก่อนเริ่ม
+## ⚙️ ກຳນົດຄ່າກ່ອນເລີ່ມ
 
 ```bash
-# 📍 รันบน: nuol-ldap01 (10.0.20.21)
+# 📍 ແລ່ນເທິງ: nuol-ldap01 (10.0.20.21)
 cat > /root/identity-vars.env << EOF
 BASE_DN="dc=nuol,dc=edu,dc=la"
 LDAP_ADMIN_PASS="$(openssl rand -base64 24)"
@@ -50,131 +50,131 @@ KC_DB_PASS="$(openssl rand -base64 24)"
 KC_ADMIN_PASS="$(openssl rand -base64 24)"
 EOF
 chmod 600 /root/identity-vars.env
-echo "✅ identity-vars.env พร้อม"
+echo "✅ identity-vars.env ພ້ອມ"
 ```
 
-## Step 1 — OpenLDAP (mirror mode คู่)
+## Step 1 — OpenLDAP (mirror mode ຄູ່)
 
 ```bash
-# 📍 รันบน: nuol-ldap01 และ nuol-ldap02
+# 📍 ແລ່ນເທິງ: nuol-ldap01 ແລະ nuol-ldap02
 source /root/identity-vars.env
 apt install -y slapd ldap-utils
-dpkg-reconfigure slapd   # domain: nuol.edu.la → ได้ BASE_DN ตามด้านบน
+dpkg-reconfigure slapd   # domain: nuol.edu.la → ໄດ້ BASE_DN ຕາມຂ້າງເທິງ
 ```
 
-โครงสร้าง DIT:
+ໂຄງສ້າງ DIT:
 
 ```
 dc=nuol,dc=edu,dc=la
 ├── ou=people        # inetOrgPerson + eduPerson
 ├── ou=groups        # groupOfNames: staff, student, faculty-*, admin-*
-└── ou=services      # bind account ต่อระบบ (keycloak, radius, shibboleth)
+└── ou=services      # bind account ຕໍ່ລະບົບ (keycloak, radius, shibboleth)
 ```
 
-ข้อบังคับ:
-- โหลด **eduPerson schema** ตั้งแต่แรก (eduGAIN ต้องใช้:
+ຂໍ້ບັງຄັບ:
+- ໂຫຼດ **eduPerson schema** ຕັ້ງແຕ່ທຳອິດ (eduGAIN ຕ້ອງໃຊ້:
   `eduPersonPrincipalName`, `eduPersonAffiliation`, `eduPersonEntitlement`)
-- `eduPersonPrincipalName = <username>@nuol.edu.la` — ห้ามซ้ำ ห้ามรีไซเคิล
-- TLS ด้วย cert จาก **Server CA** (Phase 3), บังคับ ldaps/StartTLS
-- ตั้ง replication แบบ mirror (olcMirrorMode) ระหว่าง ldap01↔02
-- Service accounts ใน `ou=services` มีสิทธิ์อ่านเท่าที่จำเป็น (ACL แยกตัว)
+- `eduPersonPrincipalName = <username>@nuol.edu.la` — ຫ້າມຊ້ຳ ຫ້າມ recycle
+- TLS ດ້ວຍ cert ຈາກ **Server CA** (Phase 3), ບັງຄັບ ldaps/StartTLS
+- ຕັ້ງ replication ແບບ mirror (olcMirrorMode) ລະຫວ່າງ ldap01↔02
+- Service accounts ໃນ `ou=services` ມີສິດອ່ານເທົ່າທີ່ຈຳເປັນ (ACL ແຍກໂຕ)
 
 ```bash
-# ตรวจ replication
+# ກວດ replication
 ldapsearch -H ldaps://nuol-ldap02.int.nuol.edu.la -b "${BASE_DN}" dn | head
-echo "✅ LDAP คู่ทำงาน"
+echo "✅ LDAP ຄູ່ເຮັດວຽກ"
 ```
 
-## Step 2 — Keycloak (บน K8s ผ่าน GitOps)
+## Step 2 — Keycloak (ເທິງ K8s ຜ່ານ GitOps)
 
-`gitops/apps/keycloak.yaml` → chart `codecentric/keycloakx` หรือ operator:
+`gitops/apps/keycloak.yaml` → chart `codecentric/keycloakx` ຫຼື operator:
 
-- DB: PostgreSQL บน nuol-db01 (สร้าง db `keycloak`)
-- Ingress: `sso.nuol.edu.la` (public — ผู้ใช้ login จากทุกที่), issuer letsencrypt
+- DB: PostgreSQL ເທິງ nuol-db01 (ສ້າງ db `keycloak`)
+- Ingress: `sso.nuol.edu.la` (public — ຜູ້ໃຊ້ login ຈາກທຸກບ່ອນ), issuer letsencrypt
 - Realm `nuol`:
-  1. **User federation → LDAP**: ชี้ ldaps://ldap01+02, bind ด้วย
+  1. **User federation → LDAP**: ຊີ້ ldaps://ldap01+02, bind ດ້ວຍ
      `cn=keycloak,ou=services,...`, sync mode READ_ONLY
-     (สร้าง/แก้ user ทำที่ LDAP เสมอ)
-  2. **Identity provider → Google**: OIDC client จาก Google Workspace,
-     จำกัด hosted domain `nuol.edu.la`, ตั้ง First-Login-Flow ให้
-     **link กับ user LDAP ที่ email ตรงกัน** (ห้าม auto-create)
-  3. เปิด MFA (TOTP) บังคับสำหรับกลุ่ม admin
+     (ສ້າງ/ແກ້ user ເຮັດທີ່ LDAP ສະເໝີ)
+  2. **Identity provider → Google**: OIDC client ຈາກ Google Workspace,
+     ຈຳກັດ hosted domain `nuol.edu.la`, ຕັ້ງ First-Login-Flow ໃຫ້
+     **link ກັບ user LDAP ທີ່ email ກົງກັນ** (ຫ້າມ auto-create)
+  3. ເປີດ MFA (TOTP) ບັງຄັບສຳລັບກຸ່ມ admin
 
-Client ที่ต้องสร้าง (ทยอยตาม Phase): `argocd`, `grafana`, `panel`,
+Client ທີ່ຕ້ອງສ້າງ (ຄ່ອຍໆເຮັດຕາມ Phase): `argocd`, `grafana`, `panel`,
 `moodle`, `nextcloud`, `gitlab`, `wiki`, `helpdesk`, `vault`
 
-→ กลับไปเปิด SSO ให้ ArgoCD (Phase 8) และ Grafana (Phase 9) ตอนนี้เลย
-พร้อม map กลุ่มจาก LDAP → role (เช่น `admin-infra` → Grafana Admin)
+→ ກັບໄປເປີດ SSO ໃຫ້ ArgoCD (Phase 8) ແລະ Grafana (Phase 9) ຕອນນີ້ເລີຍ
+ພ້ອມ map ກຸ່ມຈາກ LDAP → role (ເຊັ່ນ `admin-infra` → Grafana Admin)
 
 ## Step 3 — Google Workspace
 
-- สร้าง OIDC credential ใน Google Cloud console ของ Workspace tenant
-  → ใส่ใน Keycloak Identity provider (Step 2)
-- ทิศทางข้อมูล: **LDAP คือ master** — Google เป็นแค่ทางเข้า login
-- (ทางเลือก) sync บัญชีอัตโนมัติ LDAP → Google ด้วย Google Cloud
-  Directory Sync (GCDS) ตั้ง cron บน nuol-mgmt01 — ผู้ใช้ใหม่ใน LDAP
-  ได้ Gmail อัตโนมัติ
+- ສ້າງ OIDC credential ໃນ Google Cloud console ຂອງ Workspace tenant
+  → ໃສ່ໃນ Keycloak Identity provider (Step 2)
+- ທິດທາງຂໍ້ມູນ: **LDAP ຄື master** — Google ເປັນພຽງທາງເຂົ້າ login
+- (ທາງເລືອກ) sync ບັນຊີອັດຕະໂນມັດ LDAP → Google ດ້ວຍ Google Cloud
+  Directory Sync (GCDS) ຕັ້ງ cron ເທິງ nuol-mgmt01 — ຜູ້ໃຊ້ໃໝ່ໃນ LDAP
+  ໄດ້ Gmail ອັດຕະໂນມັດ
 
 ## Step 4 — Shibboleth IdP
 
 ```bash
-# 📍 รันบน: nuol-idp01 (10.0.20.25)
+# 📍 ແລ່ນເທິງ: nuol-idp01 (10.0.20.25)
 apt install -y openjdk-17-jdk jetty9
-# ติดตั้ง Shibboleth IdP 5.x ตาม installer อย่างเป็นทางการ
+# ຕິດຕັ້ງ Shibboleth IdP 5.x ຕາມ installer ຢ່າງເປັນທາງການ
 # entityID: https://idp.nuol.edu.la/idp/shibboleth
-# Ingress/DNS: idp.nuol.edu.la → edge → nuol-idp01 (public จำเป็นสำหรับ federation)
+# Ingress/DNS: idp.nuol.edu.la → edge → nuol-idp01 (public ຈຳເປັນສຳລັບ federation)
 ```
 
-การตั้งค่าสำคัญ:
-- **Attribute resolver** อ่านจาก LDAP (bind `cn=shibboleth,ou=services,...`)
-- ปล่อย attribute ตาม **REFEDS**: eduPersonPrincipalName, mail,
+ການຕັ້ງຄ່າສຳຄັນ:
+- **Attribute resolver** ອ່ານຈາກ LDAP (bind `cn=shibboleth,ou=services,...`)
+- ປ່ອຍ attribute ຕາມ **REFEDS**: eduPersonPrincipalName, mail,
   displayName, eduPersonAffiliation, schacHomeOrganization = `nuol.edu.la`
-- รองรับ entity category **REFEDS Research & Scholarship** และ
+- ຮອງຮັບ entity category **REFEDS Research & Scholarship** ແລະ
   **Personalized/Anonymous Access**
-- Signing cert ของ IdP: self-signed อายุยาว (ตามธรรมเนียม federation —
-  ไม่ใช่ cert จาก PKI Phase 3)
+- Signing cert ຂອງ IdP: self-signed ອາຍຸຍາວ (ຕາມທຳນຽມ federation —
+  ບໍ່ແມ່ນ cert ຈາກ PKI Phase 3)
 
 ## Step 5 — eduGAIN
 
-ผ่าน federation ระดับชาติ (NREN ของลาว / หน่วยประสานระดับภูมิภาค เช่น
-กรอบความร่วมมือ APAN):
+ຜ່ານ federation ລະດັບຊາດ (NREN ຂອງລາວ / ໜ່ວຍປະສານລະດັບພາກພື້ນ ເຊັ່ນ
+ກອບຄວາມຮ່ວມມື APAN):
 
-1. สมัครสมาชิก national federation → ส่ง metadata ของ IdP
-2. ตั้ง `metadata-providers.xml` ดึง eduGAIN metadata aggregate
-   (ตรวจลายเซ็นด้วย federation signing cert)
-3. ทดสอบกับ SP ทดสอบของ eduGAIN (เช่น https://release-check.edugain.org)
-4. ขอเข้า **attribute release policy** ที่ตกลงกับ federation
+1. ສະໝັກສະມາຊິກ national federation → ສົ່ງ metadata ຂອງ IdP
+2. ຕັ້ງ `metadata-providers.xml` ດຶງ eduGAIN metadata aggregate
+   (ກວດລາຍເຊັນດ້ວຍ federation signing cert)
+3. ທົດສອບກັບ SP ທົດສອບຂອງ eduGAIN (ເຊັ່ນ https://release-check.edugain.org)
+4. ຂໍເຂົ້າ **attribute release policy** ທີ່ຕົກລົງກັບ federation
 
-> กระบวนการนี้ใช้เวลาเป็นเดือน — เริ่มติดต่อตั้งแต่ Phase 1 ตาม checklist
+> ຂະບວນການນີ້ໃຊ້ເວລາເປັນເດືອນ — ເລີ່ມຕິດຕໍ່ຕັ້ງແຕ່ Phase 1 ຕາມ checklist
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 1. สร้าง user ทดสอบใน LDAP → ปรากฏใน Keycloak → login Grafana ด้วย SSO ได้
-# 2. Login Keycloak ด้วยปุ่ม Google (บัญชี @nuol.edu.la) → link เข้า user เดิม
-# 3. ดับ ldap01 → login ยังทำงาน (Keycloak ชี้ ldap02 สำรอง)
-# 4. Shibboleth: ทดสอบ SAML flow กับ test SP, ตรวจ attribute release
-# 5. eduGAIN release-check ผ่าน
-echo "✅ Phase 10 ผ่าน"
+# 1. ສ້າງ user ທົດສອບໃນ LDAP → ປາກົດໃນ Keycloak → login Grafana ດ້ວຍ SSO ໄດ້
+# 2. Login Keycloak ດ້ວຍປຸ່ມ Google (ບັນຊີ @nuol.edu.la) → link ເຂົ້າ user ເດີມ
+# 3. ດັບ ldap01 → login ຍັງເຮັດວຽກ (Keycloak ຊີ້ ldap02 ສຳຮອງ)
+# 4. Shibboleth: ທົດສອບ SAML flow ກັບ test SP, ກວດ attribute release
+# 5. eduGAIN release-check ຜ່ານ
+echo "✅ Phase 10 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- LDAP admin + replication password, service bind passwords ทุกตัว
+- LDAP admin + replication password, service bind passwords ທຸກໂຕ
 - Keycloak admin, DB password
 - Google OIDC client id/secret
-- Shibboleth signing key + keystore password (สำรองแบบ offline ด้วย —
-  ทำหายคือหลุดจาก federation)
+- Shibboleth signing key + keystore password (ສຳຮອງແບບ offline ນຳ —
+  ເຮັດເສຍຄືຫຼຸດຈາກ federation)
 
 ---
 
-## ✅ Checklist ปิด Phase 10
+## ✅ Checklist ປິດ Phase 10
 
-- [ ] LDAP คู่ mirror + eduPerson schema + TLS บังคับ
+- [ ] LDAP ຄູ່ mirror + eduPerson schema + TLS ບັງຄັບ
 - [ ] Keycloak federate LDAP (read-only) + Google login + MFA admin
-- [ ] ArgoCD, Grafana ย้ายเข้า SSO แล้ว — ปิด local admin
-- [ ] Shibboleth ปล่อย attribute ตาม REFEDS จาก LDAP ตัวเดียวกัน
-- [ ] Metadata เข้า national federation / eduGAIN แล้ว (หรืออยู่ระหว่าง
-      ดำเนินการโดยมีหลักฐานการยื่น)
+- [ ] ArgoCD, Grafana ຍ້າຍເຂົ້າ SSO ແລ້ວ — ປິດ local admin
+- [ ] Shibboleth ປ່ອຍ attribute ຕາມ REFEDS ຈາກ LDAP ໂຕດຽວກັນ
+- [ ] Metadata ເຂົ້າ national federation / eduGAIN ແລ້ວ (ຫຼືຢູ່ລະຫວ່າງ
+      ດຳເນີນການ ໂດຍມີຫຼັກຖານການຍື່ນ)
 
-→ ต่อไป: [Phase 11 — WiFi](../phase-11-wifi/README.md)
+→ ຕໍ່ໄປ: [Phase 11 — WiFi](../phase-11-wifi/README.md)

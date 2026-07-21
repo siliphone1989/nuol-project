@@ -1,111 +1,111 @@
 # Phase 12 — Applications
 
-Deploy แอปหลักทั้งหมดผ่าน GitOps: **Moodle · Nextcloud · GitLab ·
+Deploy ແອັບຫຼັກທັງໝົດຜ່ານ GitOps: **Moodle · Nextcloud · GitLab ·
 Wiki · Helpdesk**
 
 ## Prerequisites
 
 - Phase 8 (GitOps), Phase 10 (Keycloak SSO), Phase 6 (Longhorn)
-- PostgreSQL VM พร้อม (สร้าง database แยกต่อแอป — 1 db ต่อ 1 แอป)
+- PostgreSQL VM ພ້ອມ (ສ້າງ database ແຍກຕໍ່ແອັບ — 1 db ຕໍ່ 1 ແອັບ)
 
-## กติการ่วมทุกแอป
+## ກົດຮ່ວມທຸກແອັບ
 
-| เรื่อง | มาตรฐาน |
+| ເລື່ອງ | ມາດຕະຖານ |
 |--------|----------|
-| Deploy | Application CR ใน `gitops/apps/` + values pin version |
-| Database | PostgreSQL บน VM (nuol-db0x) — **ไม่ใช่ใน K8s** |
-| ไฟล์/สื่อ | PVC Longhorn (+ S3 MinIO ถ้าแอปรองรับ) |
-| Auth | SSO ผ่าน Keycloak (OIDC ถ้ามี, SAML ถ้าไม่มี) — ปิด local signup |
-| Ingress | `<app>.nuol.edu.la`, TLS letsencrypt (public) หรือ internal-ca |
-| Backup | อยู่ใน scope Velero + pgBackRest (Phase 14) |
-| Monitoring | เปิด metrics endpoint + ServiceMonitor (Phase 9) |
+| Deploy | Application CR ໃນ `gitops/apps/` + values pin version |
+| Database | PostgreSQL ເທິງ VM (nuol-db0x) — **ບໍ່ແມ່ນໃນ K8s** |
+| ໄຟລ໌/ສື່ | PVC Longhorn (+ S3 MinIO ຖ້າແອັບຮອງຮັບ) |
+| Auth | SSO ຜ່ານ Keycloak (OIDC ຖ້າມີ, SAML ຖ້າບໍ່ມີ) — ປິດ local signup |
+| Ingress | `<app>.nuol.edu.la`, TLS letsencrypt (public) ຫຼື internal-ca |
+| Backup | ຢູ່ໃນ scope Velero + pgBackRest (Phase 14) |
+| Monitoring | ເປີດ metrics endpoint + ServiceMonitor (Phase 9) |
 
-## รายการแอป
+## ລາຍການແອັບ
 
 ### 1. Moodle (LMS)
 
-- Chart: `bitnami/moodle` (หรือ image official + chart ที่ทีม maintain)
-- DB `moodle` บน nuol-db02, PVC `moodledata` 200 Gi
-- SSO: ปลั๊กอิน OpenID Connect → Keycloak client `moodle`
+- Chart: `bitnami/moodle` (ຫຼື image official + chart ທີ່ທີມ maintain)
+- DB `moodle` ເທິງ nuol-db02, PVC `moodledata` 200 Gi
+- SSO: plugin OpenID Connect → Keycloak client `moodle`
   - Mapping: `eduPersonAffiliation` → role (student/teacher)
-- Cron: `CronJob` ทุก 1 นาที (อย่าลืม — Moodle พังเงียบถ้าไม่มี cron)
+- Cron: `CronJob` ທຸກ 1 ນາທີ (ຢ່າລືມ — Moodle ເພເງິບໆຖ້າບໍ່ມີ cron)
 - URL: `moodle.nuol.edu.la` (public)
 
-### 2. Nextcloud (ไฟล์/ทำงานร่วม)
+### 2. Nextcloud (ໄຟລ໌/ເຮັດວຽກຮ່ວມກັນ)
 
 - Chart: `nextcloud/helm`
-- DB `nextcloud` บน nuol-db03, PVC 500 Gi + external storage S3 (MinIO)
-- SSO: แอป `user_oidc` → Keycloak; ปิด registration
-- เปิด Collabora/OnlyOffice ภายหลังได้ (ต้องการ RAM เพิ่ม)
+- DB `nextcloud` ເທິງ nuol-db03, PVC 500 Gi + external storage S3 (MinIO)
+- SSO: ແອັບ `user_oidc` → Keycloak; ປິດ registration
+- ເປີດ Collabora/OnlyOffice ພາຍຫຼັງໄດ້ (ຕ້ອງການ RAM ເພີ່ມ)
 - URL: `cloud.nuol.edu.la` (public)
 
-### 3. GitLab CE (โค้ด + CI ภายใน)
+### 3. GitLab CE (code + CI ພາຍໃນ)
 
-- Chart: `gitlab/gitlab` (CE) — ปิด component ที่ไม่ใช้ (registry เปิด,
-  pages ปิดก่อน)
-- DB `gitlab` บน nuol-db04, Redis ในตัว chart, PVC ตาม sizing ทีม
-- SSO: OmniAuth OIDC → Keycloak, ปิด local signup, กลุ่ม `staff` เท่านั้น
-  ที่สร้าง project ได้ (นักศึกษาผ่านคำขอ)
-- GitLab Runner: deploy ใน namespace แยก, จำกัด resource quota
-- URL: `gitlab.nuol.edu.la` (public), SSH clone ผ่าน MetalLB IP แยก
-- หมายเหตุ: repo GitOps หลักยังอยู่ GitHub (Phase 8) — GitLab นี้สำหรับ
-  งานภายใน/การเรียนการสอน และเป็น mirror สำรองของ GitHub (Phase 14)
+- Chart: `gitlab/gitlab` (CE) — ປິດ component ທີ່ບໍ່ໃຊ້ (registry ເປີດ,
+  pages ປິດກ່ອນ)
+- DB `gitlab` ເທິງ nuol-db04, Redis ໃນຕົວ chart, PVC ຕາມ sizing ທີມ
+- SSO: OmniAuth OIDC → Keycloak, ປິດ local signup, ກຸ່ມ `staff` ເທົ່ານັ້ນ
+  ທີ່ສ້າງ project ໄດ້ (ນັກສຶກສາຜ່ານຄຳຂໍ)
+- GitLab Runner: deploy ໃນ namespace ແຍກ, ຈຳກັດ resource quota
+- URL: `gitlab.nuol.edu.la` (public), SSH clone ຜ່ານ MetalLB IP ແຍກ
+- ໝາຍເຫດ: repo GitOps ຫຼັກຍັງຢູ່ GitHub (Phase 8) — GitLab ນີ້ສຳລັບ
+  ວຽກພາຍໃນ/ການຮຽນການສອນ ແລະ ເປັນ mirror ສຳຮອງຂອງ GitHub (Phase 14)
 
 ### 4. Wiki (Wiki.js)
 
 - Chart: `requarks/wiki`
-- DB `wiki` บน nuol-db05
-- SSO: OIDC → Keycloak; สิทธิ์แก้ไขตามกลุ่ม LDAP
-- ใช้เป็น **คลังเอกสาร operations** — runbook/SOP จาก Phase 16 sync
-  มาที่นี่ให้คนค้นง่าย (source of truth ยังเป็น Git)
+- DB `wiki` ເທິງ nuol-db05
+- SSO: OIDC → Keycloak; ສິດແກ້ໄຂຕາມກຸ່ມ LDAP
+- ໃຊ້ເປັນ **ຄັງເອກະສານ operations** — runbook/SOP ຈາກ Phase 16 sync
+  ມາທີ່ນີ້ໃຫ້ຄົນຄົ້ນງ່າຍ (source of truth ຍັງເປັນ Git)
 - URL: `wiki.nuol.edu.la`
 
 ### 5. Helpdesk (Zammad)
 
 - Chart: `zammad/zammad`
-- DB `zammad` บน nuol-db06 + Elasticsearch ในตัว chart (ให้ RAM ≥ 4 Gi)
-- SSO: OIDC/SAML → Keycloak; agent = กลุ่ม `staff-it`
-- ช่องทางรับ: email `help@nuol.edu.la` + web form
+- DB `zammad` ເທິງ nuol-db06 + Elasticsearch ໃນຕົວ chart (ໃຫ້ RAM ≥ 4 Gi)
+- SSO: OIDC/SAML → Keycloak; agent = ກຸ່ມ `staff-it`
+- ຊ່ອງທາງຮັບ: email `help@nuol.edu.la` + web form
 - URL: `helpdesk.nuol.edu.la`
 
-### (ของเดิม) OHEIF Control Panel
+### (ຂອງເດີມ) OHEIF Control Panel
 
-- แอป Next.js ใน repo นี้ (`src/`) — build image ผ่าน CI, deploy ผ่าน
-  GitOps เหมือนแอปอื่น, auth ย้ายไป Keycloak client `panel`
-- URL: `panel.nuol.edu.la` (internal-only ก็ได้: `panel.int.nuol.edu.la`)
+- ແອັບ Next.js ໃນ repo ນີ້ (`src/`) — build image ຜ່ານ CI, deploy ຜ່ານ
+  GitOps ຄືແອັບອື່ນ, auth ຍ້າຍໄປ Keycloak client `panel`
+- URL: `panel.nuol.edu.la` (internal-only ກໍໄດ້: `panel.int.nuol.edu.la`)
 
-## ลำดับการ deploy
+## ລຳດັບການ deploy
 
 ```
-DB provision (สร้าง db+user ต่อแอป, pg_hba จำกัด source)
-  → Keycloak client ต่อแอป
+DB provision (ສ້າງ db+user ຕໍ່ແອັບ, pg_hba ຈຳກັດ source)
+  → Keycloak client ຕໍ່ແອັບ
   → gitops/apps/<app>.yaml + values (PR → review → merge)
-  → ตรวจ Synced/Healthy → ทดสอบ SSO login → เปิด ServiceMonitor
-  → เพิ่มเข้า backup scope (Phase 14 checklist)
-ทีละแอป: Moodle → Nextcloud → Wiki → Helpdesk → GitLab → Panel
+  → ກວດ Synced/Healthy → ທົດສອບ SSO login → ເປີດ ServiceMonitor
+  → ເພີ່ມເຂົ້າ backup scope (Phase 14 checklist)
+ເທື່ອລະແອັບ: Moodle → Nextcloud → Wiki → Helpdesk → GitLab → Panel
 ```
 
-## ✅ ตรวจสอบ (ต่อแอป)
+## ✅ ກວດສອບ (ຕໍ່ແອັບ)
 
-- [ ] Login ด้วยบัญชี LDAP ผ่าน Keycloak ได้, local login ปิดแล้ว
-- [ ] สิทธิ์ตามกลุ่ม (student ≠ staff ≠ admin) ถูกต้อง
-- [ ] ข้อมูลลง DB บน VM + ไฟล์ลง PVC Longhorn จริง
-- [ ] Dashboard + alert ของแอปขึ้นใน Grafana
-- [ ] Restore ทดสอบ: ลบ pod ทิ้ง → กลับมาเองพร้อมข้อมูลครบ
+- [ ] Login ດ້ວຍບັນຊີ LDAP ຜ່ານ Keycloak ໄດ້, local login ປິດແລ້ວ
+- [ ] ສິດຕາມກຸ່ມ (student ≠ staff ≠ admin) ຖືກຕ້ອງ
+- [ ] ຂໍ້ມູນລົງ DB ເທິງ VM + ໄຟລ໌ລົງ PVC Longhorn ແທ້
+- [ ] Dashboard + alert ຂອງແອັບຂຶ້ນໃນ Grafana
+- [ ] Restore ທົດສອບ: ລຶບ pod ຖິ້ມ → ກັບມາເອງພ້ອມຂໍ້ມູນຄົບ
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- DB password ต่อแอป (เข้า Vault ใน Phase 13)
-- Keycloak client secret ต่อแอป
-- SMTP credential กลาง (แอปทุกตัวส่งเมลผ่าน relay เดียว)
+- DB password ຕໍ່ແອັບ (ເຂົ້າ Vault ໃນ Phase 13)
+- Keycloak client secret ຕໍ່ແອັບ
+- SMTP credential ກາງ (ແອັບທຸກໂຕສົ່ງເມລຜ່ານ relay ດຽວ)
 
 ---
 
-## ✅ Checklist ปิด Phase 12
+## ✅ Checklist ປິດ Phase 12
 
-- [ ] แอปครบ 5 + control panel, ทุกตัว Synced/Healthy ใน ArgoCD
-- [ ] SSO ทุกแอป, ไม่มี local account ค้าง (ยกเว้น break-glass admin)
-- [ ] Email ออกจากทุกแอปทำงาน (ทดสอบ reset password)
-- [ ] ประกาศ URL อย่างเป็นทางการ + เพิ่มเข้า status page/wiki
+- [ ] ແອັບຄົບ 5 + control panel, ທຸກໂຕ Synced/Healthy ໃນ ArgoCD
+- [ ] SSO ທຸກແອັບ, ບໍ່ມີ local account ຄ້າງ (ຍົກເວັ້ນ break-glass admin)
+- [ ] Email ອອກຈາກທຸກແອັບເຮັດວຽກ (ທົດສອບ reset password)
+- [ ] ປະກາດ URL ຢ່າງເປັນທາງການ + ເພີ່ມເຂົ້າ status page/wiki
 
-→ ต่อไป: [Phase 13 — Security](../phase-13-security/README.md)
+→ ຕໍ່ໄປ: [Phase 13 — Security](../phase-13-security/README.md)

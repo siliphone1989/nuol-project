@@ -1,50 +1,50 @@
 # Phase 1 · Chapter 1 — Requirement
 
-ข้อกำหนดขั้นต่ำของระบบทั้งหมด รวบรวมจากทุก Phase ที่ตามมา
-ใช้เป็นเกณฑ์จัดซื้อและตรวจรับ
+ຂໍ້ກຳນົດຂັ້ນຕໍ່າຂອງລະບົບທັງໝົດ ລວບລວມຈາກທຸກ Phase ທີ່ຕາມມາ
+ໃຊ້ເປັນເກນຈັດຊື້ ແລະ ກວດຮັບ
 
 ## 1. Compute Requirement
 
-สรุปจากบริการทั้งหมด (Proxmox + Ceph + K8s + Identity + Applications):
+ສະຫຼຸບຈາກບໍລິການທັງໝົດ (Proxmox + Ceph + K8s + Identity + Applications):
 
-| รายการ | ขั้นต่ำ | แนะนำ |
+| ລາຍການ | ຂັ້ນຕໍ່າ | ແນະນຳ |
 |--------|---------|--------|
-| Proxmox node | 3 เครื่อง | 3–5 เครื่อง |
-| CPU ต่อ node | 16 cores | 24–32 cores |
-| RAM ต่อ node | 128 GB | 256 GB |
-| OS disk ต่อ node | 2× 480 GB SSD (RAID1) | 2× 960 GB NVMe |
-| Ceph OSD ต่อ node | 2× 2 TB SSD | 4× 4 TB NVMe |
-| Backup server (PBS) | 1 เครื่อง, 8 cores / 32 GB / 20 TB HDD | + off-site replica |
+| Proxmox node | 3 ເຄື່ອງ | 3–5 ເຄື່ອງ |
+| CPU ຕໍ່ node | 16 cores | 24–32 cores |
+| RAM ຕໍ່ node | 128 GB | 256 GB |
+| OS disk ຕໍ່ node | 2× 480 GB SSD (RAID1) | 2× 960 GB NVMe |
+| Ceph OSD ຕໍ່ node | 2× 2 TB SSD | 4× 4 TB NVMe |
+| Backup server (PBS) | 1 ເຄື່ອງ, 8 cores / 32 GB / 20 TB HDD | + off-site replica |
 
-> Ceph ต้องมีอย่างน้อย 3 node (replica 3) — ห้ามลดต่ำกว่านี้
+> Ceph ຕ້ອງມີຢ່າງໜ້ອຍ 3 node (replica 3) — ຫ້າມຫຼຸດຕໍ່າກວ່ານີ້
 
 ## 2. Network Requirement
 
-| รายการ | ขั้นต่ำ |
+| ລາຍການ | ຂັ້ນຕໍ່າ |
 |--------|---------|
-| Core switch | L3, รองรับ VLAN, LACP — 2 ตัว (stack/MLAG) |
-| Uplink ต่อ Proxmox node | 2× 10 GbE (LACP) สำหรับ VM traffic |
-| Ceph network ต่อ node | 2× 10 GbE แยกจาก VM traffic |
-| Management | 1 GbE ต่อเครื่อง + IPMI/iDRAC/iLO |
-| Internet uplink | ≥ 200 Mbps, static public IP ≥ 8 ดวง (/29) |
-| Firewall | 2 ตัว HA (opensource: OPNsense/pfSense หรือ hardware เดิมที่มี) |
+| Core switch | L3, ຮອງຮັບ VLAN, LACP — 2 ໂຕ (stack/MLAG) |
+| Uplink ຕໍ່ Proxmox node | 2× 10 GbE (LACP) ສຳລັບ VM traffic |
+| Ceph network ຕໍ່ node | 2× 10 GbE ແຍກຈາກ VM traffic |
+| Management | 1 GbE ຕໍ່ເຄື່ອງ + IPMI/iDRAC/iLO |
+| Internet uplink | ≥ 200 Mbps, static public IP ≥ 8 ດວງ (/29) |
+| Firewall | 2 ໂຕ HA (opensource: OPNsense/pfSense ຫຼື hardware ເດີມທີ່ມີ) |
 
 ## 3. Facility Requirement
 
-| รายการ | ข้อกำหนด |
+| ລາຍການ | ຂໍ້ກຳນົດ |
 |--------|-----------|
-| Rack | 42U อย่างน้อย 1 ตู้ (ดู Chapter 3) |
-| ไฟฟ้า | 2 เฟสแยกกัน (A/B feed) ถ้าเป็นไปได้ |
-| UPS | รับโหลดเต็ม rack ≥ 15 นาที (ดู Chapter 4) |
-| เครื่องปรับอากาศ | รักษา 18–27 °C, ความชื้น 40–60 % |
-| Access control | ห้อง server ล็อก + บันทึกการเข้าออก |
+| Rack | 42U ຢ່າງໜ້ອຍ 1 ຕູ້ (ເບິ່ງ Chapter 3) |
+| ໄຟຟ້າ | 2 ເຟສແຍກກັນ (A/B feed) ຖ້າເປັນໄປໄດ້ |
+| UPS | ຮັບ load ເຕັມ rack ≥ 15 ນາທີ (ເບິ່ງ Chapter 4) |
+| ເຄື່ອງປັບອາກາດ | ຮັກສາ 18–27 °C, ຄວາມຊຸ່ມ 40–60 % |
+| Access control | ຫ້ອງ server ລັອກ + ບັນທຶກການເຂົ້າອອກ |
 
-## 4. Software Requirement (ทั้งหมด open source / free)
+## 4. Software Requirement (ທັງໝົດ open source / free)
 
-| ชั้น | Software |
+| ຊັ້ນ | Software |
 |------|----------|
 | Virtualization | Proxmox VE 8.x, Proxmox Backup Server 3.x |
-| Storage | Ceph (ผ่าน PVE), Longhorn 1.7+ |
+| Storage | Ceph (ຜ່ານ PVE), Longhorn 1.7+ |
 | OS | Ubuntu Server 24.04 LTS |
 | Kubernetes | kubeadm v1.31+, containerd, Cilium/Calico, MetalLB |
 | DNS | BIND 9.18+ |
@@ -58,29 +58,29 @@
 
 ## 5. External Requirement
 
-- โดเมน `nuol.edu.la` และสิทธิ์แก้ public DNS (หรือ delegate มาที่ Phase 2)
-- Google Workspace for Education tenant (สำหรับ Phase 10)
-- ติดต่อ NREN/หน่วยงานประสาน eduroam & eduGAIN ระดับประเทศ/ภูมิภาค
-  (เริ่มเรื่องแต่เนิ่นๆ — กระบวนการสมัครใช้เวลาหลายเดือน)
+- ໂດເມນ `nuol.edu.la` ແລະ ສິດແກ້ public DNS (ຫຼື delegate ມາທີ່ Phase 2)
+- Google Workspace for Education tenant (ສຳລັບ Phase 10)
+- ຕິດຕໍ່ NREN/ໜ່ວຍງານປະສານ eduroam & eduGAIN ລະດັບປະເທດ/ພາກພື້ນ
+  (ເລີ່ມເລື່ອງແຕ່ຫົວທີ — ຂະບວນການສະໝັກໃຊ້ເວລາຫຼາຍເດືອນ)
 
 ## 6. Team Requirement
 
-| บทบาท | จำนวนขั้นต่ำ | หน้าที่ |
+| ບົດບາດ | ຈຳນວນຂັ້ນຕໍ່າ | ໜ້າທີ່ |
 |--------|---------------|---------|
-| Infrastructure lead | 1 | สถาปัตยกรรม, ตัดสินใจ, review |
-| System engineer | 2 | ติดตั้งและดูแล Phase 2–9 |
-| Identity engineer | 1 | Phase 10–11 (สำคัญที่สุด — federation) |
+| Infrastructure lead | 1 | ສະຖາປັດຕະຍະກຳ, ຕັດສິນໃຈ, review |
+| System engineer | 2 | ຕິດຕັ້ງ ແລະ ເບິ່ງແຍງ Phase 2–9 |
+| Identity engineer | 1 | Phase 10–11 (ສຳຄັນທີ່ສຸດ — federation) |
 | Developer | 1 | Control panel, GitOps, Phase 15 |
 
-คนเดียวรับหลายบทบาทได้ แต่ทุกบทบาทต้องมีคนสำรอง (bus factor ≥ 2)
+ຄົນດຽວຮັບຫຼາຍບົດບາດໄດ້ ແຕ່ທຸກບົດບາດຕ້ອງມີຄົນສຳຮອງ (bus factor ≥ 2)
 
 ---
 
-## ✅ Checklist ปิด Chapter 1
+## ✅ Checklist ປິດ Chapter 1
 
-- [ ] ยืนยันงบประมาณครอบคลุม compute/network/facility ตามตาราง
-- [ ] ได้ public IP block และสิทธิ์จัดการโดเมนแล้ว
-- [ ] เริ่มกระบวนการสมัคร eduroam/eduGAIN กับหน่วยงานประสานแล้ว
-- [ ] กำหนดทีมและคนสำรองครบทุกบทบาท
+- [ ] ຢືນຢັນງົບປະມານກວມ compute/network/facility ຕາມຕາຕະລາງ
+- [ ] ໄດ້ public IP block ແລະ ສິດຈັດການໂດເມນແລ້ວ
+- [ ] ເລີ່ມຂະບວນການສະໝັກ eduroam/eduGAIN ກັບໜ່ວຍງານປະສານແລ້ວ
+- [ ] ກຳນົດທີມ ແລະ ຄົນສຳຮອງຄົບທຸກບົດບາດ
 
-→ ต่อไป: [Chapter 2 — Physical Server](chapter-02-physical-server.md)
+→ ຕໍ່ໄປ: [Chapter 2 — Physical Server](chapter-02-physical-server.md)

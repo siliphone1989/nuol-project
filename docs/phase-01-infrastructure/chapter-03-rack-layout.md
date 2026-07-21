@@ -1,7 +1,7 @@
 # Phase 1 · Chapter 3 — Rack Layout
 
-ผังตู้ rack 42U อ้างอิง — ปรับตามอุปกรณ์จริงได้ แต่หลักการต้องคงไว้:
-network อยู่บน, compute อยู่กลาง, UPS/ของหนักอยู่ล่างสุด
+ຜັງຕູ້ rack 42U ອ້າງອີງ — ປັບຕາມອຸປະກອນແທ້ໄດ້ ແຕ່ຫຼັກການຕ້ອງຄົງໄວ້:
+network ຢູ່ເທິງ, compute ຢູ່ກາງ, UPS/ຂອງໜັກຢູ່ລຸ່ມສຸດ
 
 ## Rack Diagram (42U)
 
@@ -31,32 +31,32 @@ U01  │  UPS 1 / UPS 2 (3U each)     │
      └──────────────────────────────┘
 ```
 
-## กติกา
+## ກົດກະຕິກາ
 
-1. **น้ำหนัก** — UPS และ battery อยู่ U1–U6 เสมอ
-2. **Airflow** — ทุกเครื่องเป่าหน้า-ไปหลัง (cold aisle หน้า rack),
-   ช่องว่างปิดด้วย blanking panel
-3. **ไฟสองสาย** — PDU A (ซ้าย) จาก UPS1, PDU B (ขวา) จาก UPS2;
-   เครื่องที่มี PSU คู่เสียบทั้ง A และ B
-4. **สายสัญญาณ** — สายไฟลงข้างซ้าย, สาย network ลงข้างขวา,
-   ทุกสายติด label สองปลาย (`<จาก>--<ไป>` เช่น `pve01-nic1--sw1-p12`)
-5. **สี patch cable** — Management = เหลือง, Ceph = แดง,
-   VM/LACP = น้ำเงิน, Uplink/DMZ = เขียว
-6. เว้นที่ว่าง ≥ 8U สำหรับขยาย (pve04/05, storage เพิ่ม)
+1. **ນ້ຳໜັກ** — UPS ແລະ battery ຢູ່ U1–U6 ສະເໝີ
+2. **Airflow** — ທຸກເຄື່ອງເປົ່າໜ້າ-ໄປຫຼັງ (cold aisle ໜ້າ rack),
+   ຊ່ອງຫວ່າງປິດດ້ວຍ blanking panel
+3. **ໄຟສອງສາຍ** — PDU A (ຊ້າຍ) ຈາກ UPS1, PDU B (ຂວາ) ຈາກ UPS2;
+   ເຄື່ອງທີ່ມີ PSU ຄູ່ສຽບທັງ A ແລະ B
+4. **ສາຍສັນຍານ** — ສາຍໄຟລົງຂ້າງຊ້າຍ, ສາຍ network ລົງຂ້າງຂວາ,
+   ທຸກສາຍຕິດ label ສອງປາຍ (`<ຈາກ>--<ໄປ>` ເຊັ່ນ `pve01-nic1--sw1-p12`)
+5. **ສີ patch cable** — Management = ເຫຼືອງ, Ceph = ແດງ,
+   VM/LACP = ຟ້າ, Uplink/DMZ = ຂຽວ
+6. ເວັ້ນບ່ອນຫວ່າງ ≥ 8U ສຳລັບຂະຫຍາຍ (pve04/05, storage ເພີ່ມ)
 
-## เอกสารที่ต้องผลิต
+## ເອກະສານທີ່ຕ້ອງຜະລິດ
 
-- ผัง rack ตามจริง (แก้จาก diagram ข้างบน) เก็บใน `docs/evidence/rack.md`
-- ตาราง port mapping: switch port ↔ เครื่อง/NIC ↔ VLAN
-- รูปถ่ายหน้า/หลัง rack หลังจัดสายเสร็จ
+- ຜັງ rack ຕາມຕົວຈິງ (ແກ້ຈາກ diagram ຂ້າງເທິງ) ເກັບໃນ `docs/evidence/rack.md`
+- ຕາຕະລາງ port mapping: switch port ↔ ເຄື່ອງ/NIC ↔ VLAN
+- ຮູບຖ່າຍໜ້າ/ຫຼັງ rack ຫຼັງຈັດສາຍສຳເລັດ
 
 ---
 
-## ✅ Checklist ปิด Chapter 3
+## ✅ Checklist ປິດ Chapter 3
 
-- [ ] ติดตั้งอุปกรณ์ตามผัง, blanking panel ครบ
-- [ ] ไฟ A/B feed แยก UPS, เครื่อง PSU คู่เสียบครบสองข้าง
-- [ ] สายทุกเส้นติด label สองปลาย, สีตามกติกา
-- [ ] Port mapping + รูปถ่าย commit เข้า Git แล้ว
+- [ ] ຕິດຕັ້ງອຸປະກອນຕາມຜັງ, blanking panel ຄົບ
+- [ ] ໄຟ A/B feed ແຍກ UPS, ເຄື່ອງ PSU ຄູ່ສຽບຄົບສອງຂ້າງ
+- [ ] ສາຍທຸກເສັ້ນຕິດ label ສອງປາຍ, ສີຕາມກະຕິກາ
+- [ ] Port mapping + ຮູບຖ່າຍ commit ເຂົ້າ Git ແລ້ວ
 
-→ ต่อไป: [Chapter 4 — UPS](chapter-04-ups.md)
+→ ຕໍ່ໄປ: [Chapter 4 — UPS](chapter-04-ups.md)

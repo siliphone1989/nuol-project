@@ -1,36 +1,36 @@
 # Phase 4 — Proxmox
 
-ติดตั้ง **Cluster · Storage · Ceph · HA · Backup** บนเครื่อง pve01–03
+ຕິດຕັ້ງ **Cluster · Storage · Ceph · HA · Backup** ເທິງເຄື່ອງ pve01–03
 
 ## Prerequisites
 
-- Phase 1: network/VLAN พร้อม, เครื่องผ่าน burn-in
-- Phase 2: DNS resolve `*.int.nuol.edu.la` ได้
-- Phase 3: Root/Intermediate cert พร้อมแจก
+- Phase 1: network/VLAN ພ້ອມ, ເຄື່ອງຜ່ານ burn-in
+- Phase 2: DNS resolve `*.int.nuol.edu.la` ໄດ້
+- Phase 3: Root/Intermediate cert ພ້ອມແຈກ
 
-## Step 1 — ติดตั้ง Proxmox VE (ทั้ง 3 เครื่อง)
+## Step 1 — ຕິດຕັ້ງ Proxmox VE (ທັງ 3 ເຄື່ອງ)
 
-- Boot จาก Proxmox VE 8.x ISO
-- OS disk: ZFS RAID1 บน NVMe คู่แรก (**อย่าแตะดิสก์ OSD**)
+- Boot ຈາກ Proxmox VE 8.x ISO
+- OS disk: ZFS RAID1 ເທິງ NVMe ຄູ່ທຳອິດ (**ຢ່າແຕະ disk OSD**)
 - Management IP: `10.0.10.11–13/24`, gateway `10.0.10.1`, DNS `10.0.20.11`
-- FQDN: `nuol-pve01.int.nuol.edu.la` (02, 03 ตามลำดับ)
+- FQDN: `nuol-pve01.int.nuol.edu.la` (02, 03 ຕາມລຳດັບ)
 
-หลังติดตั้งทุกเครื่อง:
+ຫຼັງຕິດຕັ້ງທຸກເຄື່ອງ:
 
 ```bash
-# 📍 รันบน: nuol-pve01..03
-# ปิด enterprise repo, เปิด no-subscription
+# 📍 ແລ່ນເທິງ: nuol-pve01..03
+# ປິດ enterprise repo, ເປີດ no-subscription
 sed -i 's/^deb/#deb/' /etc/apt/sources.list.d/pve-enterprise.list
 echo "deb http://download.proxmox.com/debian/pve bookworm pve-no-subscription" \
   > /etc/apt/sources.list.d/pve-no-sub.list
 apt update && apt full-upgrade -y
 timedatectl set-timezone Asia/Vientiane
-echo "✅ base พร้อม: $(hostname)"
+echo "✅ base ພ້ອມ: $(hostname)"
 ```
 
-## Step 2 — Network บน PVE
+## Step 2 — Network ເທິງ PVE
 
-ทุก node ตั้งเหมือนกัน (`/etc/network/interfaces`):
+ທຸກ node ຕັ້ງຄືກັນ (`/etc/network/interfaces`):
 
 ```
 auto eno1                    # 1G → VLAN 10 (management)
@@ -44,7 +44,7 @@ iface bond0 inet manual
     bond-mode 802.3ad
     bond-xmit-hash-policy layer3+4
 
-auto vmbr0                   # VLAN-aware bridge สำหรับ VM
+auto vmbr0                   # VLAN-aware bridge ສຳລັບ VM
 iface vmbr0 inet manual
     bridge-ports bond0
     bridge-vlan-aware yes
@@ -57,16 +57,16 @@ iface bond1 inet static
     address 10.0.30.1X/24
 ```
 
-VM ทุกตัวเสียบ `vmbr0` + ใส่ **VLAN tag** ตาม subnet ที่ต้องอยู่
+VM ທຸກໂຕສຽບ `vmbr0` + ໃສ່ **VLAN tag** ຕາມ subnet ທີ່ຕ້ອງຢູ່
 
 ## Step 3 — Cluster
 
 ```bash
-# 📍 รันบน: nuol-pve01 (10.0.10.11)
+# 📍 ແລ່ນເທິງ: nuol-pve01 (10.0.10.11)
 pvecm create nuol-cluster
-# 📍 รันบน: nuol-pve02, nuol-pve03
+# 📍 ແລ່ນເທິງ: nuol-pve02, nuol-pve03
 pvecm add 10.0.10.11
-# 📍 ตรวจบนเครื่องไหนก็ได้
+# 📍 ກວດເທິງເຄື່ອງໃດກໍໄດ້
 pvecm status | grep -E "Nodes|Quorate"    # Nodes: 3, Quorate: Yes
 echo "✅ cluster 3 node quorate"
 ```
@@ -74,91 +74,91 @@ echo "✅ cluster 3 node quorate"
 ## Step 4 — Ceph (Storage)
 
 ```bash
-# 📍 รันบน: ทุก node
+# 📍 ແລ່ນເທິງ: ທຸກ node
 pveceph install --repository no-subscription
 
-# 📍 รันบน: nuol-pve01
+# 📍 ແລ່ນເທິງ: nuol-pve01
 pveceph init --network 10.0.30.0/24
-pveceph mon create      # แล้วรันบน pve02, pve03 ด้วย → 3 monitors
+pveceph mon create      # ແລ້ວແລ່ນເທິງ pve02, pve03 ນຳ → 3 monitors
 pveceph mgr create
 
-# 📍 รันบน: ทุก node — สร้าง OSD จาก NVMe ทุกลูกที่เตรียมไว้
+# 📍 ແລ່ນເທິງ: ທຸກ node — ສ້າງ OSD ຈາກ NVMe ທຸກໜ່ວຍທີ່ກຽມໄວ້
 for d in /dev/nvme2n1 /dev/nvme3n1 /dev/nvme4n1 /dev/nvme5n1; do
   pveceph osd create $d
 done
 
-# 📍 รันบน: nuol-pve01 — pool สำหรับ VM disk (replica 3)
+# 📍 ແລ່ນເທິງ: nuol-pve01 — pool ສຳລັບ VM disk (replica 3)
 pveceph pool create vm-pool --add_storages
-ceph -s | grep HEALTH    # ต้อง HEALTH_OK
-echo "✅ Ceph พร้อม: $(ceph osd stat)"
+ceph -s | grep HEALTH    # ຕ້ອງ HEALTH_OK
+echo "✅ Ceph ພ້ອມ: $(ceph osd stat)"
 ```
 
-กติกา Ceph:
-- `size=3, min_size=2` เสมอ — node ดับ 1 ระบบยังเขียนได้
-- เตือนที่ 70 % ใช้พื้นที่, ห้ามเกิน 80 %
+ກົດ Ceph:
+- `size=3, min_size=2` ສະເໝີ — node ດັບ 1 ລະບົບຍັງຂຽນໄດ້
+- ເຕືອນທີ່ 70 % ການໃຊ້ພື້ນທີ່, ຫ້າມເກີນ 80 %
 
 ## Step 5 — HA
 
 ```bash
-# 📍 รันบน: nuol-pve01
-# สร้าง HA group ครอบทั้ง 3 node
+# 📍 ແລ່ນເທິງ: nuol-pve01
+# ສ້າງ HA group ຄອບທັງ 3 node
 ha-manager groupadd prod --nodes "nuol-pve01,nuol-pve02,nuol-pve03"
-# VM สำคัญ (DNS, LDAP, RADIUS, DB, K8s cp) เพิ่มเข้า HA:
+# VM ສຳຄັນ (DNS, LDAP, RADIUS, DB, K8s cp) ເພີ່ມເຂົ້າ HA:
 # ha-manager add vm:<vmid> --group prod --state started
-echo "✅ HA group พร้อม"
+echo "✅ HA group ພ້ອມ"
 ```
 
-- ตั้ง **Start/Shutdown order** ทุก VM ตามลำดับ Phase 1 Chapter 4:
+- ຕັ້ງ **Start/Shutdown order** ທຸກ VM ຕາມລຳດັບ Phase 1 Chapter 4:
   DNS(1) → DB/LDAP(2) → Identity/RADIUS(3) → K8s(4) → apps(5)
-- คู่ HA แอปพลิเคชัน (dns01/02, ldap01/02, rad01/02, lb01/02, k8s-cp01..03)
-  ต้อง **anti-affinity**: ปักคนละ node (ใช้ HA group + pin)
+- ຄູ່ HA ຂອງແອັບພລິເຄຊັນ (dns01/02, ldap01/02, rad01/02, lb01/02, k8s-cp01..03)
+  ຕ້ອງ **anti-affinity**: ປັກຄົນລະ node (ໃຊ້ HA group + pin)
 
 ## Step 6 — Backup (PBS)
 
 ```bash
-# 📍 รันบน: nuol-pbs01 (10.0.90.11) — ติดตั้งจาก PBS 3.x ISO
-# datastore บน ZFS RAIDZ2 pool
+# 📍 ແລ່ນເທິງ: nuol-pbs01 (10.0.90.11) — ຕິດຕັ້ງຈາກ PBS 3.x ISO
+# datastore ເທິງ ZFS RAIDZ2 pool
 proxmox-backup-manager datastore create main /rpool/datastore
 
-# 📍 รันบน: nuol-pve01 — เพิ่ม PBS เป็น storage
+# 📍 ແລ່ນເທິງ: nuol-pve01 — ເພີ່ມ PBS ເປັນ storage
 pvesm add pbs pbs-main --server 10.0.90.11 --datastore main \
   --username backup@pbs --fingerprint <PBS_FINGERPRINT>
-# Backup job: ทุก VM ทุกวัน 01:00, retention 7 daily / 4 weekly / 6 monthly
-echo "✅ PBS เชื่อมแล้ว"
+# Backup job: ທຸກ VM ທຸກມື້ 01:00, retention 7 daily / 4 weekly / 6 monthly
+echo "✅ PBS ເຊື່ອມແລ້ວ"
 ```
 
-- เปิด **verify job** รายสัปดาห์ + **prune/GC** บน PBS
-- ทดสอบ **restore จริง** 1 VM ก่อนปิด Phase — backup ที่ไม่เคย restore
-  ถือว่าไม่มี backup
+- ເປີດ **verify job** ລາຍອາທິດ + **prune/GC** ເທິງ PBS
+- ທົດສອບ **restore ແທ້** 1 VM ກ່ອນປິດ Phase — backup ທີ່ບໍ່ເຄີຍ restore
+  ຖືວ່າບໍ່ມີ backup
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 📍 รันบน: nuol-pve01
+# 📍 ແລ່ນເທິງ: nuol-pve01
 pvecm status | grep Quorate                  # Yes
-ceph -s | grep -E "HEALTH|osd"               # HEALTH_OK, OSD ครบ
+ceph -s | grep -E "HEALTH|osd"               # HEALTH_OK, OSD ຄົບ
 ha-manager status | head                     # quorum OK
-# ทดสอบ: สร้าง VM ทดสอบ → live migrate ครบทุก node → backup → restore
-# ทดสอบ: ปิด pve03 ทั้งเครื่อง → VM ใน HA ต้องย้ายไป node อื่นเอง
-echo "✅ Phase 4 ผ่าน"
+# ທົດສອບ: ສ້າງ VM ທົດສອບ → live migrate ຄົບທຸກ node → backup → restore
+# ທົດສອບ: ປິດ pve03 ທັງເຄື່ອງ → VM ໃນ HA ຕ້ອງຍ້າຍໄປ node ອື່ນເອງ
+echo "✅ Phase 4 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- root password ทุก PVE node + PBS
+- root password ທຸກ PVE node + PBS
 - PBS fingerprint, backup user token
-- Ceph admin keyring อยู่ที่ `/etc/ceph/` (สำรองไป password manager)
+- Ceph admin keyring ຢູ່ທີ່ `/etc/ceph/` (ສຳຮອງໄປ password manager)
 
 ---
 
-## ✅ Checklist ปิด Phase 4
+## ✅ Checklist ປິດ Phase 4
 
-- [ ] Cluster 3 node quorate, เว็บ UI เข้าผ่าน VLAN 10 เท่านั้น
-- [ ] Ceph HEALTH_OK, replica 3, ทดสอบดับ 1 node แล้ว I/O ไม่หยุด
-- [ ] HA + start order + anti-affinity ครบ
-- [ ] Backup ไป PBS สำเร็จ และ **restore ทดสอบผ่านแล้ว**
-- [ ] สร้าง VM ทั้งหมดตามคู่มือ **[ขั้นตอนการติดตั้ง VM ทุกตัว](vm-installation.md)**
+- [ ] Cluster 3 node quorate, web UI ເຂົ້າຜ່ານ VLAN 10 ເທົ່ານັ້ນ
+- [ ] Ceph HEALTH_OK, replica 3, ທົດສອບດັບ 1 node ແລ້ວ I/O ບໍ່ຢຸດ
+- [ ] HA + start order + anti-affinity ຄົບ
+- [ ] Backup ໄປ PBS ສຳເລັດ ແລະ **restore ທົດສອບຜ່ານແລ້ວ**
+- [ ] ສ້າງ VM ທັງໝົດຕາມຄູ່ມື **[ຂັ້ນຕອນການຕິດຕັ້ງ VM ທຸກໂຕ](vm-installation.md)**
       (template, spec, VLAN, base config, start order, HA)
 
-→ ต่อไป: [ขั้นตอนการติดตั้ง VM ทุกตัว](vm-installation.md) แล้วจึง
+→ ຕໍ່ໄປ: [ຂັ້ນຕອນການຕິດຕັ້ງ VM ທຸກໂຕ](vm-installation.md) ແລ້ວຈຶ່ງ
 [Phase 5 — Kubernetes](../phase-05-kubernetes/README.md)

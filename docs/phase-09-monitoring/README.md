@@ -1,21 +1,21 @@
 # Phase 9 — Monitoring
 
-ติดตั้ง **Prometheus · Grafana · Loki · Tempo · Alertmanager**
-(ทั้งหมด deploy ผ่าน GitOps จาก Phase 8)
+ຕິດຕັ້ງ **Prometheus · Grafana · Loki · Tempo · Alertmanager**
+(ທັງໝົດ deploy ຜ່ານ GitOps ຈາກ Phase 8)
 
-## หลักการ
+## ຫຼັກການ
 
-- **Metrics** — Prometheus scrape ทุกอย่าง: K8s, node, PVE, PBS, BIND,
+- **Metrics** — Prometheus scrape ທຸກຢ່າງ: K8s, node, PVE, PBS, BIND,
   FreeRADIUS, HAProxy, UPS (NUT)
-- **Logs** — Loki + Alloy/Promtail เก็บ log ทุก pod + syslog จาก VM
-- **Traces** — Tempo รับ OTLP (แอปที่รองรับ + Ingress)
-- **Alerts** — Alertmanager → email + Telegram/Matrix ห้องทีม
-- เก็บทุกอย่างใน VLAN 40 (บน K8s) — exporters บน VM คุยข้าม VLAN
-  ตาม flow matrix (VLAN 80 สำรองไว้สำหรับ collector นอก K8s ถ้าต้องมี)
+- **Logs** — Loki + Alloy/Promtail ເກັບ log ທຸກ pod + syslog ຈາກ VM
+- **Traces** — Tempo ຮັບ OTLP (ແອັບທີ່ຮອງຮັບ + Ingress)
+- **Alerts** — Alertmanager → email + Telegram/Matrix ຫ້ອງທີມ
+- ເກັບທຸກຢ່າງໃນ VLAN 40 (ເທິງ K8s) — exporters ເທິງ VM ລົມຂ້າມ VLAN
+  ຕາມ flow matrix (VLAN 80 ສຳຮອງໄວ້ສຳລັບ collector ນອກ K8s ຖ້າຕ້ອງມີ)
 
 ## Step 1 — kube-prometheus-stack
 
-เพิ่ม `gitops/apps/monitoring.yaml` (ตัวอย่างอยู่ใน Phase 8) + values หลัก:
+ເພີ່ມ `gitops/apps/monitoring.yaml` (ຕົວຢ່າງຢູ່ໃນ Phase 8) + values ຫຼັກ:
 
 ```yaml
 # gitops/values/monitoring/values.yaml
@@ -44,12 +44,12 @@ alertmanager:
 ## Step 2 — Loki + log collector
 
 ```yaml
-# gitops/apps/loki.yaml → chart grafana/loki (SingleBinary + Longhorn PVC ก็พอเริ่มต้น)
-# gitops/apps/alloy.yaml → chart grafana/alloy (DaemonSet เก็บ log ทุก node)
+# gitops/apps/loki.yaml → chart grafana/loki (SingleBinary + Longhorn PVC ກໍພໍເລີ່ມຕົ້ນ)
+# gitops/apps/alloy.yaml → chart grafana/alloy (DaemonSet ເກັບ log ທຸກ node)
 ```
 
-- VM นอก K8s (dns, ldap, rad, lb, pve): ติดตั้ง `alloy` ชี้ syslog/journal
-  → Loki endpoint (ผ่าน Ingress `loki.int.nuol.edu.la` จำกัด source IP)
+- VM ນອກ K8s (dns, ldap, rad, lb, pve): ຕິດຕັ້ງ `alloy` ຊີ້ syslog/journal
+  → Loki endpoint (ຜ່ານ Ingress `loki.int.nuol.edu.la` ຈຳກັດ source IP)
 
 ## Step 3 — Tempo
 
@@ -57,67 +57,67 @@ alertmanager:
 # gitops/apps/tempo.yaml → chart grafana/tempo (monolithic + Longhorn PVC)
 ```
 
-- เปิด OpenTelemetry ที่ Ingress NGINX (`enable-opentracing`/OTLP) และแอป
-  ที่รองรับ → ส่งไป `tempo.monitoring:4317`
+- ເປີດ OpenTelemetry ທີ່ Ingress NGINX (`enable-opentracing`/OTLP) ແລະ ແອັບ
+  ທີ່ຮອງຮັບ → ສົ່ງໄປ `tempo.monitoring:4317`
 
-## Step 4 — Exporters นอก cluster
+## Step 4 — Exporters ນອກ cluster
 
-| Target | Exporter | ติดตั้งบน |
+| Target | Exporter | ຕິດຕັ້ງເທິງ |
 |--------|----------|-----------|
-| ทุก VM | node_exporter | ทุก VM (ansible/สคริปต์เดียวกัน) |
+| ທຸກ VM | node_exporter | ທຸກ VM (ansible/script ດຽວກັນ) |
 | Proxmox | pve-exporter | nuol-mgmt01 |
-| PBS | มี metrics ในตัว (`/api2/json/status/metrics`) | — |
+| PBS | ມີ metrics ໃນຕົວ (`/api2/json/status/metrics`) | — |
 | BIND | bind_exporter | dns01/02 |
-| HAProxy | เปิด `stats socket` + haproxy_exporter | lb01/02 |
-| FreeRADIUS | radius_exporter (Phase 11 แล้วค่อยเพิ่ม) | rad01/02 |
+| HAProxy | ເປີດ `stats socket` + haproxy_exporter | lb01/02 |
+| FreeRADIUS | radius_exporter (Phase 11 ແລ້ວຈຶ່ງເພີ່ມ) | rad01/02 |
 | UPS | nut_exporter | nuol-mgmt01 |
 | LDAP | openldap_exporter | ldap01/02 |
 
-เพิ่มเป็น `ScrapeConfig`/`additionalScrapeConfigs` ใน values (ผ่าน PR)
+ເພີ່ມເປັນ `ScrapeConfig`/`additionalScrapeConfigs` ໃນ values (ຜ່ານ PR)
 
-## Step 5 — Dashboards + Alerts ขั้นต่ำ
+## Step 5 — Dashboards + Alerts ຂັ້ນຕໍ່າ
 
-Dashboards (import จาก grafana.com id มาตรฐาน): K8s cluster, node,
-Longhorn, Ceph (จาก PVE), NGINX Ingress, BIND, HAProxy, UPS
+Dashboards (import ຈາກ grafana.com id ມາດຕະຖານ): K8s cluster, node,
+Longhorn, Ceph (ຈາກ PVE), NGINX Ingress, BIND, HAProxy, UPS
 
-Alert ขั้นต่ำที่ต้องมีก่อนปิด Phase:
+Alert ຂັ້ນຕໍ່າທີ່ຕ້ອງມີກ່ອນປິດ Phase:
 
-| Alert | เงื่อนไข |
+| Alert | ເງື່ອນໄຂ |
 |-------|----------|
-| NodeDown | node_exporter หาย > 3 นาที |
+| NodeDown | node_exporter ຫາຍ > 3 ນາທີ |
 | CephHealthWarn | ceph != HEALTH_OK |
 | LonghornVolumeDegraded | replica < 3 |
-| CertExpiringSoon | cert หมดใน < 14 วัน |
-| UPSOnBattery | UPS จ่ายจากแบต |
-| DiskWillFillIn4h | predict_linear ดิสก์เต็มใน 4 ชม. |
-| BackupJobFailed | PBS/Velero job ล้มเหลว |
-| RadiusAuthFailureSpike | (หลัง Phase 11) auth fail พุ่งผิดปกติ |
+| CertExpiringSoon | cert ໝົດອາຍຸໃນ < 14 ວັນ |
+| UPSOnBattery | UPS ຈ່າຍໄຟຈາກແບັດ |
+| DiskWillFillIn4h | predict_linear disk ເຕັມໃນ 4 ຊມ. |
+| BackupJobFailed | PBS/Velero job ລົ້ມເຫຼວ |
+| RadiusAuthFailureSpike | (ຫຼັງ Phase 11) auth fail ພຸ່ງຜິດປົກກະຕິ |
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 📍 รันบน: nuol-mgmt01
-# 1. Grafana https://grafana.int.nuol.edu.la — ทุก dashboard มีข้อมูล
-# 2. Prometheus targets: ทุกตัว UP (รวม exporters นอก cluster)
-# 3. Loki: query log ของ pod และ syslog ของ dns01 เจอ
-# 4. Tempo: เห็น trace จาก Ingress
-# 5. ทดสอบ alert จริง: ปิด node_exporter 1 ตัว → email/แชทต้องเด้ง
-echo "✅ Phase 9 ผ่าน"
+# 📍 ແລ່ນເທິງ: nuol-mgmt01
+# 1. Grafana https://grafana.int.nuol.edu.la — ທຸກ dashboard ມີຂໍ້ມູນ
+# 2. Prometheus targets: ທຸກໂຕ UP (ລວມ exporters ນອກ cluster)
+# 3. Loki: query log ຂອງ pod ແລະ syslog ຂອງ dns01 ພົບ
+# 4. Tempo: ເຫັນ trace ຈາກ Ingress
+# 5. ທົດສອບ alert ແທ້: ປິດ node_exporter 1 ໂຕ → email/ແຊັດຕ້ອງເດັ້ງ
+echo "✅ Phase 9 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- Grafana admin password (จะย้ายไป SSO ใน Phase 10)
-- SMTP / bot token ของช่องทางแจ้งเตือน
+- Grafana admin password (ຈະຍ້າຍໄປ SSO ໃນ Phase 10)
+- SMTP / bot token ຂອງຊ່ອງທາງແຈ້ງເຕືອນ
 
 ---
 
-## ✅ Checklist ปิด Phase 9
+## ✅ Checklist ປິດ Phase 9
 
-- [ ] ทุก target UP — cluster + VM ทุกตัว + อุปกรณ์ (UPS)
-- [ ] Log จากทุก pod และทุก VM query ได้ใน Loki
-- [ ] Alert ขั้นต่ำครบตาราง และทดสอบยิงจริงแล้ว
-- [ ] Retention: metrics 30 วัน, logs 30 วัน — พื้นที่พอ (ดู Longhorn)
-- [ ] ทุกอย่าง deploy ผ่าน GitOps, ไม่มีของ apply มือ
+- [ ] ທຸກ target UP — cluster + VM ທຸກໂຕ + ອຸປະກອນ (UPS)
+- [ ] Log ຈາກທຸກ pod ແລະ ທຸກ VM query ໄດ້ໃນ Loki
+- [ ] Alert ຂັ້ນຕໍ່າຄົບຕາຕະລາງ ແລະ ທົດສອບຍິງແທ້ແລ້ວ
+- [ ] Retention: metrics 30 ວັນ, logs 30 ວັນ — ພື້ນທີ່ພໍ (ເບິ່ງ Longhorn)
+- [ ] ທຸກຢ່າງ deploy ຜ່ານ GitOps, ບໍ່ມີຂອງ apply ດ້ວຍມື
 
-→ ต่อไป: [Phase 10 — Identity](../phase-10-identity/README.md)
+→ ຕໍ່ໄປ: [Phase 10 — Identity](../phase-10-identity/README.md)

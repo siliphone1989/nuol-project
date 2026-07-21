@@ -1,10 +1,10 @@
 # Phase 15 — AI
 
-ระบบ AI agent ช่วยปฏิบัติการ — ทีมเล็กดูแลระบบใหญ่ได้ด้วยผู้ช่วยอัตโนมัติ
+ລະບົບ AI agent ຊ່ວຍປະຕິບັດການ — ທີມນ້ອຍເບິ່ງແຍງລະບົບໃຫຍ່ໄດ້ດ້ວຍຜູ້ຊ່ວຍອັດຕະໂນມັດ
 
 ```
                     Master Agent
-                         │  (มอบหมายงาน + รวมผล + คุยกับมนุษย์)
+                         │  (ມອບໝາຍວຽກ + ລວມຜົນ + ລົມກັບມະນຸດ)
    ┌──────────┬──────────┼──────────┬─────────────┐
    ↓          ↓          ↓          ↓             ↓
 Kubernetes  Monitoring  FreeRADIUS  Shibboleth   eduGAIN
@@ -15,102 +15,102 @@ Workspace     Agent
  Agent
 ```
 
-## หลักการ (อ่านก่อนสร้าง agent ตัวแรก)
+## ຫຼັກການ (ອ່ານກ່ອນສ້າງ agent ໂຕທຳອິດ)
 
-1. **อ่านก่อน เขียนทีหลัง** — ทุก agent เริ่มด้วยสิทธิ์ read-only
-   การแก้ไขใดๆ ต้องออกมาเป็น **ข้อเสนอ** (PR ใน GitOps repo /
-   ข้อความให้มนุษย์กด approve) — สอดคล้องกับกติกา Phase 8:
-   ระบบเปลี่ยนได้ทาง Git เท่านั้น agent ก็ไม่มีข้อยกเว้น
-2. **Credential ต่อ agent แยกกัน** — ออกจาก Vault (Phase 13), สิทธิ์
-   แคบที่สุด, audit ทุกการเรียก
-3. **Human-in-the-loop** สำหรับ: การเปลี่ยน config, การจัดการบัญชีผู้ใช้,
-   ทุกอย่างที่แตะ production — agent อัตโนมัติเต็มรูปแบบได้เฉพาะงานอ่าน/
-   วิเคราะห์/ร่างเอกสาร
-4. เริ่มจาก agent เดียว (Monitoring) ให้เสถียรก่อน แล้วค่อยเพิ่มทีละตัว
+1. **ອ່ານກ່ອນ ຂຽນທີຫຼັງ** — ທຸກ agent ເລີ່ມດ້ວຍສິດ read-only
+   ການແກ້ໄຂໃດໆ ຕ້ອງອອກມາເປັນ **ຂໍ້ສະເໜີ** (PR ໃນ GitOps repo /
+   ຂໍ້ຄວາມໃຫ້ມະນຸດກົດ approve) — ສອດຄ່ອງກັບກົດ Phase 8:
+   ລະບົບປ່ຽນໄດ້ທາງ Git ເທົ່ານັ້ນ agent ກໍບໍ່ມີຂໍ້ຍົກເວັ້ນ
+2. **Credential ຕໍ່ agent ແຍກກັນ** — ອອກຈາກ Vault (Phase 13), ສິດ
+   ແຄບທີ່ສຸດ, audit ທຸກການເອີ້ນ
+3. **Human-in-the-loop** ສຳລັບ: ການປ່ຽນ config, ການຈັດການບັນຊີຜູ້ໃຊ້,
+   ທຸກຢ່າງທີ່ແຕະ production — agent ອັດຕະໂນມັດເຕັມຮູບແບບໄດ້ສະເພາະວຽກອ່ານ/
+   ວິເຄາະ/ຮ່າງເອກະສານ
+4. ເລີ່ມຈາກ agent ດຽວ (Monitoring) ໃຫ້ໝັ້ນຄົງກ່ອນ ແລ້ວຄ່ອຍເພີ່ມເທື່ອລະໂຕ
 
-## สถาปัตยกรรม
+## ສະຖາປັດຕະຍະກຳ
 
-- Runtime: **Claude Agent SDK** (หรือ framework เทียบเท่า) รันใน
-  namespace `ai-ops` บน K8s
-- เครื่องมือของ agent = **MCP servers** ต่อระบบ (แต่ละตัว wrap API
-  ของระบบนั้นด้วย read-only token จาก Vault)
-- ช่องทางคุยกับทีม: แชทของทีม + Helpdesk (Zammad) — Master Agent
-  เปิด/อัปเดต ticket ได้
-- ทุกบทสนทนา/การกระทำ log เข้า Loki (audit — Phase 13)
+- Runtime: **Claude Agent SDK** (ຫຼື framework ທຽບເທົ່າ) ແລ່ນໃນ
+  namespace `ai-ops` ເທິງ K8s
+- ເຄື່ອງມືຂອງ agent = **MCP servers** ຕໍ່ລະບົບ (ແຕ່ລະໂຕ wrap API
+  ຂອງລະບົບນັ້ນດ້ວຍ read-only token ຈາກ Vault)
+- ຊ່ອງທາງລົມກັບທີມ: ແຊັດຂອງທີມ + Helpdesk (Zammad) — Master Agent
+  ເປີດ/ອັບເດດ ticket ໄດ້
+- ທຸກບົດສົນທະນາ/ການກະທຳ log ເຂົ້າ Loki (audit — Phase 13)
 
-## Agent ทั้ง 8 ตัว
+## Agent ທັງ 8 ໂຕ
 
 ### 1. Master Agent
-- รับคำสั่งจากทีมผ่านแชท/ticket → แตกงานให้ agent ลูก → รวมผลตอบ
-- ถือ "runbook index" (Phase 16) — เจอเหตุการณ์แบบไหนเรียก agent ไหน
-- ไม่มีสิทธิ์แตะระบบเอง — ทำงานผ่าน agent ลูกเท่านั้น
+- ຮັບຄຳສັ່ງຈາກທີມຜ່ານແຊັດ/ticket → ແຕກວຽກໃຫ້ agent ລູກ → ລວມຜົນຕອບ
+- ຖື "runbook index" (Phase 16) — ພົບເຫດການແບບໃດເອີ້ນ agent ໃດ
+- ບໍ່ມີສິດແຕະລະບົບເອງ — ເຮັດວຽກຜ່ານ agent ລູກເທົ່ານັ້ນ
 
 ### 2. Kubernetes Agent
 - Read-only kubeconfig (ServiceAccount `ai-viewer` + RBAC view)
-- งาน: วินิจฉัย pod crash/pending, อ่าน events + logs, เทียบสถานะกับ Git,
-  ร่าง PR แก้ values (มนุษย์ review)
+- ວຽກ: ວິນິດໄສ pod crash/pending, ອ່ານ events + logs, ທຽບສະຖານະກັບ Git,
+  ຮ່າງ PR ແກ້ values (ມະນຸດ review)
 
 ### 3. Monitoring Agent
-- อ่าน Prometheus/Loki/Tempo API + รับ webhook จาก Alertmanager
-- งาน: alert เด้ง → รวบรวม context (metrics + logs ช่วงเวลานั้น) →
-  วิเคราะห์สาเหตุ → แนบสรุปเข้า ticket ก่อนมนุษย์เปิดดู
-- งานประจำ: รายงานสุขภาพระบบเช้าวันจันทร์
+- ອ່ານ Prometheus/Loki/Tempo API + ຮັບ webhook ຈາກ Alertmanager
+- ວຽກ: alert ເດັ້ງ → ລວບລວມ context (metrics + logs ຊ່ວງເວລານັ້ນ) →
+  ວິເຄາະສາເຫດ → ຄັດຕິດສະຫຼຸບເຂົ້າ ticket ກ່ອນມະນຸດເປີດເບິ່ງ
+- ວຽກປະຈຳ: ລາຍງານສຸຂະພາບລະບົບເຊົ້າວັນຈັນ
 
 ### 4. FreeRADIUS Agent
-- อ่าน radlog + radius_exporter metrics
-- งาน: ตอบคำถาม "ทำไม user X ต่อ WiFi ไม่ได้" (ไล่ log EAP ให้),
-  ตรวจ pattern auth fail ผิดปกติ, เตือน cert RADIUS ใกล้หมดอายุ
+- ອ່ານ radlog + radius_exporter metrics
+- ວຽກ: ຕອບຄຳຖາມ "ເປັນຫຍັງ user X ຕໍ່ WiFi ບໍ່ໄດ້" (ໄລ່ log EAP ໃຫ້),
+  ກວດ pattern auth fail ຜິດປົກກະຕິ, ເຕືອນ cert RADIUS ໃກ້ໝົດອາຍຸ
 
 ### 5. Shibboleth Agent
-- อ่าน idp-process.log + metadata
-- งาน: วินิจฉัย SAML flow ล้มเหลว (attribute ไม่ปล่อย, clock skew,
-  metadata หมดอายุ), ตรวจ metadata SP ที่ผู้ใช้รายงานปัญหา
+- ອ່ານ idp-process.log + metadata
+- ວຽກ: ວິນິດໄສ SAML flow ລົ້ມເຫຼວ (attribute ບໍ່ປ່ອຍ, clock skew,
+  metadata ໝົດອາຍຸ), ກວດ metadata SP ທີ່ຜູ້ໃຊ້ລາຍງານບັນຫາ
 
 ### 6. eduGAIN Agent
-- อ่าน eduGAIN metadata aggregate + validator สาธารณะ
-- งาน: ตรวจว่า metadata ของเรายัง valid ใน federation, เตือน signing
-  cert/agreement ใกล้ครบกำหนด, สรุปการเปลี่ยนแปลงของ federation ที่กระทบเรา
+- ອ່ານ eduGAIN metadata aggregate + validator ສາທາລະນະ
+- ວຽກ: ກວດວ່າ metadata ຂອງເຮົາຍັງ valid ໃນ federation, ເຕືອນ signing
+  cert/agreement ໃກ້ຄົບກຳນົດ, ສະຫຼຸບການປ່ຽນແປງຂອງ federation ທີ່ກະທົບເຮົາ
 
 ### 7. Google Workspace Agent
-- Admin SDK แบบ read-only (reports/audit API)
-- งาน: กระทบยอดบัญชี LDAP ↔ Google (ใครมีในระบบเดียว), รายงาน login
-  ผิดปกติ, ร่างรายชื่อบัญชีที่ควรปิด (คนพ้นสภาพ) → มนุษย์อนุมัติ
+- Admin SDK ແບບ read-only (reports/audit API)
+- ວຽກ: ກະທົບຍອດບັນຊີ LDAP ↔ Google (ໃຜມີໃນລະບົບດຽວ), ລາຍງານ login
+  ຜິດປົກກະຕິ, ຮ່າງລາຍຊື່ບັນຊີທີ່ຄວນປິດ (ຄົນພົ້ນສະພາບ) → ມະນຸດອະນຸມັດ
 
 ### 8. Documentation Agent
-- อ่านทุกอย่างที่ agent อื่นเห็น + repo เอกสาร
-- งาน: ปิด incident แล้วร่าง postmortem, อัปเดต runbook จากเหตุการณ์จริง,
-  ตรวจเอกสารที่ล้าสมัย (เทียบ version จริงกับที่เขียนไว้) — ส่งเป็น PR เสมอ
+- ອ່ານທຸກຢ່າງທີ່ agent ອື່ນເຫັນ + repo ເອກະສານ
+- ວຽກ: ປິດ incident ແລ້ວຮ່າງ postmortem, ອັບເດດ runbook ຈາກເຫດການແທ້,
+  ກວດເອກະສານທີ່ເກົ່າເກີນ (ທຽບ version ແທ້ກັບທີ່ຂຽນໄວ້) — ສົ່ງເປັນ PR ສະເໝີ
 
-## ลำดับการสร้าง
+## ລຳດັບການສ້າງ
 
 ```
 1. namespace ai-ops + Vault path secret/ai/* + RBAC read-only
-2. Monitoring Agent (คุ้มสุด เสี่ยงต่ำสุด) → ใช้จริง 1 เดือน
+2. Monitoring Agent (ຄຸ້ມສຸດ ສ່ຽງຕໍ່າສຸດ) → ໃຊ້ແທ້ 1 ເດືອນ
 3. Kubernetes Agent + Documentation Agent
-4. Master Agent (เมื่อมี agent ลูก ≥ 3 ตัวให้คุม)
+4. Master Agent (ເມື່ອມີ agent ລູກ ≥ 3 ໂຕໃຫ້ຄຸມ)
 5. FreeRADIUS / Shibboleth / eduGAIN / Google Workspace Agent
 ```
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
-- [ ] Alert ทดสอบ → Monitoring Agent แนบการวิเคราะห์ใน ticket ภายใน 2 นาที
-- [ ] ถาม Master Agent "ทำไม moodle ช้า" → ได้คำตอบพร้อมหลักฐาน metrics/logs
-- [ ] ตรวจ audit: ทุก API call ของ agent ปรากฏใน Loki พร้อม identity
-- [ ] พิสูจน์ว่า agent เขียนระบบตรงไม่ได้ (token เป็น read-only จริง)
-- [ ] PR ที่ agent ร่าง ผ่าน review มนุษย์ก่อน merge เสมอ (branch protection)
+- [ ] Alert ທົດສອບ → Monitoring Agent ຄັດຕິດການວິເຄາະໃນ ticket ພາຍໃນ 2 ນາທີ
+- [ ] ຖາມ Master Agent "ເປັນຫຍັງ moodle ຊ້າ" → ໄດ້ຄຳຕອບພ້ອມຫຼັກຖານ metrics/logs
+- [ ] ກວດ audit: ທຸກ API call ຂອງ agent ປາກົດໃນ Loki ພ້ອມ identity
+- [ ] ພິສູດວ່າ agent ຂຽນລະບົບໂດຍກົງບໍ່ໄດ້ (token ເປັນ read-only ແທ້)
+- [ ] PR ທີ່ agent ຮ່າງ ຜ່ານ review ມະນຸດກ່ອນ merge ສະເໝີ (branch protection)
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- Vault path ของ credential ต่อ agent + ขอบเขตสิทธิ์ที่ให้
-- Model/version ที่ใช้ต่อ agent (pin ไว้ — เปลี่ยนผ่าน PR)
+- Vault path ຂອງ credential ຕໍ່ agent + ຂອບເຂດສິດທີ່ໃຫ້
+- Model/version ທີ່ໃຊ້ຕໍ່ agent (pin ໄວ້ — ປ່ຽນຜ່ານ PR)
 
 ---
 
-## ✅ Checklist ปิด Phase 15
+## ✅ Checklist ປິດ Phase 15
 
-- [ ] Agent ครบตามแผน (อย่างน้อย Master + Monitoring + K8s + Docs)
-- [ ] กติกา read-only + human-in-the-loop บังคับด้วยสิทธิ์จริง ไม่ใช่แค่ prompt
-- [ ] ทีมใช้งานจริงในงานประจำวัน ≥ 1 เดือน และพอใจ
-- [ ] Postmortem/runbook อย่างน้อย 3 ฉบับถูกร่างโดย Documentation Agent
+- [ ] Agent ຄົບຕາມແຜນ (ຢ່າງໜ້ອຍ Master + Monitoring + K8s + Docs)
+- [ ] ກົດ read-only + human-in-the-loop ບັງຄັບດ້ວຍສິດແທ້ ບໍ່ແມ່ນພຽງ prompt
+- [ ] ທີມໃຊ້ງານແທ້ໃນວຽກປະຈຳວັນ ≥ 1 ເດືອນ ແລະ ພໍໃຈ
+- [ ] Postmortem/runbook ຢ່າງໜ້ອຍ 3 ສະບັບຖືກຮ່າງໂດຍ Documentation Agent
 
-→ ต่อไป: [Phase 16 — Operations](../phase-16-operations/README.md)
+→ ຕໍ່ໄປ: [Phase 16 — Operations](../phase-16-operations/README.md)

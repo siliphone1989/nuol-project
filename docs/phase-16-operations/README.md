@@ -1,118 +1,118 @@
 # Phase 16 — Operations
 
-ระบบเดินได้ไม่พอ — ต้อง **ดูแลต่อได้โดยไม่พึ่งใครคนเดียว**:
+ລະບົບແລ່ນໄດ້ບໍ່ພໍ — ຕ້ອງ **ເບິ່ງແຍງຕໍ່ໄດ້ໂດຍບໍ່ເພິ່ງໃຜຄົນດຽວ**:
 Runbook · SOP · Incident · Maintenance · Upgrade · Checklist
 
-Phase นี้ไม่มีวัน "เสร็จ" — เป็นวงจรถาวรของทีม
+Phase ນີ້ບໍ່ມີມື້ "ສຳເລັດ" — ເປັນວົງຈອນຖາວອນຂອງທີມ
 
 ## 1. Runbook
 
-เอกสาร "เจอ X ทำอย่างนี้" — เก็บใน Git (`docs/runbooks/`) + sync ขึ้น
-Wiki.js ให้ค้นง่าย, Documentation Agent (Phase 15) ช่วยอัปเดต
+ເອກະສານ "ພົບ X ເຮັດແບບນີ້" — ເກັບໃນ Git (`docs/runbooks/`) + sync ຂຶ້ນ
+Wiki.js ໃຫ້ຄົ້ນງ່າຍ, Documentation Agent (Phase 15) ຊ່ວຍອັບເດດ
 
-Runbook ขั้นต่ำที่ต้องมีก่อนประกาศ production:
+Runbook ຂັ້ນຕໍ່າທີ່ຕ້ອງມີກ່ອນປະກາດ production:
 
 | # | Runbook |
 |---|---------|
-| RB-01 | ไฟดับ / UPS on battery (ลำดับ shutdown-startup — จาก Phase 1 Ch.4) |
-| RB-02 | Proxmox node เสีย 1 เครื่อง |
-| RB-03 | Ceph HEALTH_ERR / OSD ดับ |
-| RB-04 | K8s node NotReady / control plane เสียงข้างมากหาย |
-| RB-05 | WiFi auth ล่มทั้งมหาวิทยาลัย (RADIUS/LDAP ไล่ทีละชั้น) |
-| RB-06 | SSO ล่ม (Keycloak/LDAP) — ผลกระทบทุกแอป |
-| RB-07 | Restore ต่อชั้น: VM / namespace / DB PITR / PVC (จาก Phase 14) |
-| RB-08 | Vault sealed หลัง restart (พิธี unseal — ผู้ถือ key 3 ใน 5) |
-| RB-09 | Cert หมดอายุฉุกเฉิน (internal / public / RADIUS) |
-| RB-10 | เว็บโดน deface / สงสัยถูกเจาะ (แยกเครื่อง เก็บหลักฐาน แจ้งใคร) |
+| RB-01 | ໄຟດັບ / UPS on battery (ລຳດັບ shutdown-startup — ຈາກ Phase 1 Ch.4) |
+| RB-02 | Proxmox node ເສຍ 1 ເຄື່ອງ |
+| RB-03 | Ceph HEALTH_ERR / OSD ດັບ |
+| RB-04 | K8s node NotReady / control plane ສຽງສ່ວນຫຼາຍຫາຍ |
+| RB-05 | WiFi auth ລົ້ມທັງມະຫາວິທະຍາໄລ (RADIUS/LDAP ໄລ່ເທື່ອລະຊັ້ນ) |
+| RB-06 | SSO ລົ້ມ (Keycloak/LDAP) — ຜົນກະທົບທຸກແອັບ |
+| RB-07 | Restore ຕໍ່ຊັ້ນ: VM / namespace / DB PITR / PVC (ຈາກ Phase 14) |
+| RB-08 | Vault sealed ຫຼັງ restart (ພິທີ unseal — ຜູ້ຖື key 3 ໃນ 5) |
+| RB-09 | Cert ໝົດອາຍຸສຸກເສີນ (internal / public / RADIUS) |
+| RB-10 | Web ຖືກ deface / ສົງໄສຖືກເຈາະ (ແຍກເຄື່ອງ ເກັບຫຼັກຖານ ແຈ້ງໃຜ) |
 
-รูปแบบทุก runbook: อาการ → ตรวจยืนยัน → แก้ทีละขั้น (copy-paste ได้) →
-ตรวจว่าหายจริง → ต้อง escalate เมื่อไหร่/หาใคร
+ຮູບແບບທຸກ runbook: ອາການ → ກວດຢືນຢັນ → ແກ້ເທື່ອລະຂັ້ນ (copy-paste ໄດ້) →
+ກວດວ່າດີແທ້ → ຕ້ອງ escalate ເມື່ອໃດ/ຫາໃຜ
 
-## 2. SOP (งานประจำที่ทำเหมือนกันทุกครั้ง)
+## 2. SOP (ວຽກປະຈຳທີ່ເຮັດຄືກັນທຸກຄັ້ງ)
 
-| SOP | รอบ |
+| SOP | ຮອບ |
 |-----|-----|
-| เพิ่ม/ปิดบัญชีผู้ใช้ (LDAP → ทุกระบบตาม) | ตามรอบทะเบียน |
-| ออก/เพิกถอน client cert (EAP-TLS) | ตามคำขอ |
-| เพิ่มแอปใหม่เข้า platform (DB → Keycloak → GitOps → backup → monitor) | ตามโครงการ |
-| เพิ่ม SP ใหม่ให้ Shibboleth | ตามคำขอ |
-| Patch OS ทุก VM (unattended-upgrades + รอบ reboot) | รายเดือน |
-| ทดสอบ UPS + restore drill | รายไตรมาส (Phase 14) |
-| ทบทวนสิทธิ์ (กลุ่ม LDAP, RBAC, Vault policy) | รายไตรมาส |
-| หมุน secret ตามอายุ | ตามนโยบาย (≤ 1 ปี) |
+| ເພີ່ມ/ປິດບັນຊີຜູ້ໃຊ້ (LDAP → ທຸກລະບົບຕາມ) | ຕາມຮອບທະບຽນ |
+| ອອກ/ເພິກຖອນ client cert (EAP-TLS) | ຕາມຄຳຂໍ |
+| ເພີ່ມແອັບໃໝ່ເຂົ້າ platform (DB → Keycloak → GitOps → backup → monitor) | ຕາມໂຄງການ |
+| ເພີ່ມ SP ໃໝ່ໃຫ້ Shibboleth | ຕາມຄຳຂໍ |
+| Patch OS ທຸກ VM (unattended-upgrades + ຮອບ reboot) | ລາຍເດືອນ |
+| ທົດສອບ UPS + restore drill | ລາຍໄຕມາດ (Phase 14) |
+| ທົບທວນສິດ (ກຸ່ມ LDAP, RBAC, Vault policy) | ລາຍໄຕມາດ |
+| ໝູນ secret ຕາມອາຍຸ | ຕາມນະໂຍບາຍ (≤ 1 ປີ) |
 
 ## 3. Incident Management
 
-- ช่องทางแจ้ง: Helpdesk (Zammad) + Alertmanager เปิด ticket อัตโนมัติ
-- ระดับความรุนแรง:
+- ຊ່ອງທາງແຈ້ງ: Helpdesk (Zammad) + Alertmanager ເປີດ ticket ອັດຕະໂນມັດ
+- ລະດັບຄວາມຮ້າຍແຮງ:
 
-| Sev | นิยาม | ตอบสนอง |
+| Sev | ນິຍາມ | ຕອບສະໜອງ |
 |-----|-------|---------|
-| 1 | บริการหลักล่มทั้งสถาบัน (SSO, WiFi, LMS ช่วงสอบ) | ทันที ทุกคน, แจ้งผู้บริหาร |
-| 2 | บริการเดียวล่ม / ความเสี่ยงข้อมูล | ≤ 30 นาที ในเวลาทำการ + on-call |
-| 3 | เสื่อมประสิทธิภาพ, HA เหลือขาเดียว | วันทำการถัดไป |
-| 4 | รบกวนรายบุคคล | คิวปกติ |
+| 1 | ບໍລິການຫຼັກລົ້ມທັງສະຖາບັນ (SSO, WiFi, LMS ຊ່ວງເສັງ) | ທັນທີ ທຸກຄົນ, ແຈ້ງຜູ້ບໍລິຫານ |
+| 2 | ບໍລິການດຽວລົ້ມ / ຄວາມສ່ຽງຂໍ້ມູນ | ≤ 30 ນາທີ ໃນເວລາການ + on-call |
+| 3 | ເສື່ອມປະສິດທິພາບ, HA ເຫຼືອຂາດຽວ | ວັນເຮັດວຽກຖັດໄປ |
+| 4 | ລົບກວນລາຍບຸກຄົນ | ຄິວປົກກະຕິ |
 
-- ทุก Sev 1–2 ต้องมี **postmortem แบบ blameless** ภายใน 5 วันทำการ
-  (Documentation Agent ร่าง, ทีม review) → action item เข้า backlog จริง
+- ທຸກ Sev 1–2 ຕ້ອງມີ **postmortem ແບບ blameless** ພາຍໃນ 5 ວັນເຮັດວຽກ
+  (Documentation Agent ຮ່າງ, ທີມ review) → action item ເຂົ້າ backlog ແທ້
 
 ## 4. Maintenance
 
-- **หน้าต่างบำรุงรักษา**: ประกาศล่วงหน้า ≥ 3 วัน, เลี่ยงช่วงสอบ/ลงทะเบียน
-  (ปฏิทินวิชาการแขวนใน wiki)
-- รายเดือน: patch OS, ตรวจ backup verify, ตรวจ capacity (CPU/RAM/disk
-  ต้องไม่เกิน 70 % เฉลี่ย — เกินให้เปิดเรื่องขยาย)
-- รายไตรมาส: restore drill, ทดสอบ failover (ดับ node จริง), ทบทวนสิทธิ์,
-  ทดสอบ UPS
-- รายปี: Full DR drill (Phase 14), ทบทวนสถาปัตยกรรม + roadmap,
-  key ceremony ตรวจนับ Root CA (Phase 3)
+- **ໜ້າຕ່າງບຳລຸງຮັກສາ**: ປະກາດລ່ວງໜ້າ ≥ 3 ວັນ, ຫຼີກຊ່ວງເສັງ/ລົງທະບຽນ
+  (ປະຕິທິນວິຊາການແຂວນໃນ wiki)
+- ລາຍເດືອນ: patch OS, ກວດ backup verify, ກວດ capacity (CPU/RAM/disk
+  ຕ້ອງບໍ່ເກີນ 70 % ສະເລ່ຍ — ເກີນໃຫ້ເປີດເລື່ອງຂະຫຍາຍ)
+- ລາຍໄຕມາດ: restore drill, ທົດສອບ failover (ດັບ node ແທ້), ທົບທວນສິດ,
+  ທົດສອບ UPS
+- ລາຍປີ: Full DR drill (Phase 14), ທົບທວນສະຖາປັດຕະຍະກຳ + roadmap,
+  key ceremony ກວດນັບ Root CA (Phase 3)
 
 ## 5. Upgrade
 
-กติกากลาง: **pin ทุก version → อ่าน release notes → ทดสอบ → PR → ทำใน
-หน้าต่างบำรุงรักษา → มีทาง rollback เสมอ**
+ກົດກາງ: **pin ທຸກ version → ອ່ານ release notes → ທົດສອບ → PR → ເຮັດໃນ
+ໜ້າຕ່າງບຳລຸງຮັກສາ → ມີທາງ rollback ສະເໝີ**
 
-| ระบบ | แนวทาง |
+| ລະບົບ | ແນວທາງ |
 |------|--------|
-| Ubuntu | security อัตโนมัติ (unattended), non-security รอบเดือน; ห้าม dist-upgrade นอกแผนปี |
-| Proxmox/Ceph | minor รายไตรมาส node-by-node (migrate VM หนีก่อน), major วางแผนเฉพาะ |
-| Kubernetes | 1 minor ต่อครั้ง (kubeadm upgrade cp01→02→03→workers drain ทีละตัว), ไม่ข้ามเวอร์ชัน, ทำปีละ ~2 ครั้งกันตกรุ่น supported |
-| Helm charts | Renovate bot เปิด PR อัตโนมัติ → review → merge ทีละตัว |
-| Keycloak/Shibboleth/FreeRADIUS | อ่าน migration guide ทุกครั้ง, snapshot VM ก่อน, มี rollback point |
+| Ubuntu | security ອັດຕະໂນມັດ (unattended), non-security ຮອບເດືອນ; ຫ້າມ dist-upgrade ນອກແຜນປີ |
+| Proxmox/Ceph | minor ລາຍໄຕມາດ node-by-node (migrate VM ໜີກ່ອນ), major ວາງແຜນສະເພາະ |
+| Kubernetes | 1 minor ຕໍ່ຄັ້ງ (kubeadm upgrade cp01→02→03→workers drain ເທື່ອລະໂຕ), ບໍ່ຂ້າມ version, ເຮັດປີລະ ~2 ຄັ້ງກັນຕົກຮຸ່ນ supported |
+| Helm charts | Renovate bot ເປີດ PR ອັດຕະໂນມັດ → review → merge ເທື່ອລະໂຕ |
+| Keycloak/Shibboleth/FreeRADIUS | ອ່ານ migration guide ທຸກຄັ້ງ, snapshot VM ກ່ອນ, ມີ rollback point |
 
-ทุก upgrade บันทึกใน `docs/evidence/upgrades.md`: วันที่ เวอร์ชัน ผู้ทำ ผล
+ທຸກ upgrade ບັນທຶກໃນ `docs/evidence/upgrades.md`: ວັນທີ version ຜູ້ເຮັດ ຜົນ
 
 ## 6. Checklist
 
-### Production Go-Live (ประกาศเปิดใช้อย่างเป็นทางการ)
+### Production Go-Live (ປະກາດເປີດໃຊ້ຢ່າງເປັນທາງການ)
 
-- [ ] Phase 1–14 ปิด checklist ครบทุกข้อ
-- [ ] Runbook RB-01…10 ครบและมีคนทดลองทำตามแล้วอย่างน้อย 1 รอบ
-- [ ] On-call rotation ประกาศ (อย่างน้อย 2 คนสลับ), ช่องทางติดต่อชัดเจน
-- [ ] Status page / ช่องทางประกาศเหตุขัดข้องถึงผู้ใช้
-- [ ] ผู้บริหารเซ็นรับทราบ RPO/RTO และ maintenance window
-- [ ] เอกสารทั้งหมด version ตรงกับระบบจริง (Documentation Agent ตรวจ)
+- [ ] Phase 1–14 ປິດ checklist ຄົບທຸກຂໍ້
+- [ ] Runbook RB-01…10 ຄົບ ແລະ ມີຄົນທົດລອງເຮັດຕາມແລ້ວຢ່າງໜ້ອຍ 1 ຮອບ
+- [ ] On-call rotation ປະກາດ (ຢ່າງໜ້ອຍ 2 ຄົນສະຫຼັບ), ຊ່ອງທາງຕິດຕໍ່ຊັດເຈນ
+- [ ] Status page / ຊ່ອງທາງປະກາດເຫດຂັດຂ້ອງເຖິງຜູ້ໃຊ້
+- [ ] ຜູ້ບໍລິຫານເຊັນຮັບຊາບ RPO/RTO ແລະ maintenance window
+- [ ] ເອກະສານທັງໝົດ version ກົງກັບລະບົບແທ້ (Documentation Agent ກວດ)
 
-### รายวัน (เช้า — มนุษย์หรือ Monitoring Agent สรุปให้)
+### ລາຍວັນ (ເຊົ້າ — ມະນຸດ ຫຼື Monitoring Agent ສະຫຼຸບໃຫ້)
 
-- [ ] Alert ค้างคืนมีอะไร, จัดการหรือยัง
-- [ ] Backup เมื่อคืนเขียว 4 ชั้น (PBS/Velero/pgBackRest/Longhorn)
-- [ ] Ceph HEALTH_OK, ArgoCD ทุกแอป Synced, cert ใกล้หมด (<14 วัน) = 0
+- [ ] Alert ຄ້າງຄືນມີຫຍັງ, ຈັດການແລ້ວບໍ
+- [ ] Backup ຄືນຜ່ານມາຂຽວ 4 ຊັ້ນ (PBS/Velero/pgBackRest/Longhorn)
+- [ ] Ceph HEALTH_OK, ArgoCD ທຸກແອັບ Synced, cert ໃກ້ໝົດ (<14 ວັນ) = 0
 
-### รายสัปดาห์
+### ລາຍອາທິດ
 
-- [ ] ทบทวน ticket ค้าง + capacity trend ใน Grafana
-- [ ] PR ค้างใน repo gitops (รวมของ Renovate + AI agents) เคลียร์
+- [ ] ທົບທວນ ticket ຄ້າງ + capacity trend ໃນ Grafana
+- [ ] PR ຄ້າງໃນ repo gitops (ລວມຂອງ Renovate + AI agents) ເຄຼຍ
 
 ---
 
-## ✅ Checklist ปิด Phase 16 (= เปิดระบบอย่างเป็นทางการ)
+## ✅ Checklist ປິດ Phase 16 (= ເປີດລະບົບຢ່າງເປັນທາງການ)
 
-- [ ] Go-Live checklist ด้านบนผ่านครบ
-- [ ] วงจร maintenance รอบแรกหมุนครบ (เดือน+ไตรมาส)
-- [ ] Incident จริงอย่างน้อย 1 ครั้งผ่านกระบวนการเต็ม (ticket → แก้ →
-      postmortem → runbook อัปเดต)
-- [ ] คนใหม่ 1 คน ใช้เอกสารอย่างเดียว ทำ SOP พื้นฐานได้โดยไม่ต้องถามใคร
-      — นี่คือบทพิสูจน์สุดท้ายของ OHEIF-LAOS
+- [ ] Go-Live checklist ຂ້າງເທິງຜ່ານຄົບ
+- [ ] ວົງຈອນ maintenance ຮອບທຳອິດໝູນຄົບ (ເດືອນ+ໄຕມາດ)
+- [ ] Incident ແທ້ຢ່າງໜ້ອຍ 1 ຄັ້ງຜ່ານຂະບວນການເຕັມ (ticket → ແກ້ →
+      postmortem → runbook ອັບເດດ)
+- [ ] ຄົນໃໝ່ 1 ຄົນ ໃຊ້ເອກະສານຢ່າງດຽວ ເຮັດ SOP ພື້ນຖານໄດ້ໂດຍບໍ່ຕ້ອງຖາມໃຜ
+      — ນີ້ຄືບົດພິສູດສຸດທ້າຍຂອງ OHEIF-LAOS
 
-🎓 **จบ Roadmap v1.0** — กลับไปหน้า [Installation Roadmap](../README.md)
+🎓 **ຈົບ Roadmap v1.0** — ກັບໄປໜ້າ [Installation Roadmap](../README.md)

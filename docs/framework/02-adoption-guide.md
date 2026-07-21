@@ -61,10 +61,10 @@ Conventions the guides rely on:
 
 - Each guide starts by generating a `/root/xxx-vars.env` secrets file —
   **never skip it**, later steps `source` it.
-- Every code block says which VM it runs on (`📍 รันบน:`).
-- Run the final `✅ ตรวจสอบ` section and the phase-closing checklist
+- Every code block says which VM it runs on (`📍 ແລ່ນເທິງ:`).
+- Run the final `✅ ກວດສອບ` section and the phase-closing checklist
   before moving to the next phase.
-- Record every secret listed in `❗ สรุปค่าที่ต้องบันทึก` in your password
+- Record every secret listed in `❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ` in your password
   manager (and migrate them into Vault at Phase 13).
 
 ## 5. Rebrand the control panel

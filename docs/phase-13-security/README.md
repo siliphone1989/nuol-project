@@ -1,68 +1,68 @@
 # Phase 13 — Security
 
-ยกระดับความปลอดภัยทั้งระบบ: **Vault · OPA · RBAC · Network Policy · Audit**
+ຍົກລະດັບຄວາມປອດໄພທັງລະບົບ: **Vault · OPA · RBAC · Network Policy · Audit**
 
 ## Step 1 — Vault (secrets management)
 
-Deploy ผ่าน GitOps: chart `hashicorp/vault` (HA raft 3 replica บน Longhorn)
+Deploy ຜ່ານ GitOps: chart `hashicorp/vault` (HA raft 3 replica ເທິງ Longhorn)
 
 ```bash
-# 📍 รันบน: nuol-mgmt01 (ครั้งเดียว หลัง pod ขึ้น)
+# 📍 ແລ່ນເທິງ: nuol-mgmt01 (ຄັ້ງດຽວ ຫຼັງ pod ຂຶ້ນ)
 kubectl -n vault exec vault-0 -- vault operator init -key-shares=5 -key-threshold=3
-# → unseal keys 5 ชุด แจกผู้ถือ 5 คน (ห้ามคนเดียวถือเกิน 2)
-# → root token ใช้ตั้งค่าเริ่มต้นแล้ว revoke ทิ้ง
+# → unseal keys 5 ຊຸດ ແຈກຜູ້ຖື 5 ຄົນ (ຫ້າມຄົນດຽວຖືເກີນ 2)
+# → root token ໃຊ້ຕັ້ງຄ່າເລີ່ມຕົ້ນ ແລ້ວ revoke ຖິ້ມ
 ```
 
-การตั้งค่า:
-- Auth: OIDC → Keycloak (กลุ่ม `admin-infra` เท่านั้น) + Kubernetes auth
-  สำหรับ workload
-- Secrets engine: `kv-v2` ที่ `secret/` แยก path ต่อระบบ
+ການຕັ້ງຄ່າ:
+- Auth: OIDC → Keycloak (ກຸ່ມ `admin-infra` ເທົ່ານັ້ນ) + Kubernetes auth
+  ສຳລັບ workload
+- Secrets engine: `kv-v2` ທີ່ `secret/` ແຍກ path ຕໍ່ລະບົບ
   (`secret/db/moodle`, `secret/radius/ap`, …)
-- **External Secrets Operator** ใน K8s ดึงจาก Vault → K8s Secret
-  (แอปไม่ต้องแก้ — secret ไม่อยู่ใน Git อีกต่อไป)
-- ย้าย secret ทั้งหมดที่จดไว้ตั้งแต่ Phase 2–12 เข้า Vault, หมุนรหัสใหม่
-  ระหว่างย้าย (ถือโอกาส rotate)
-- Auto-unseal: ตั้ง transit/KMS ภายหลังได้ — ระหว่างนี้ทำ runbook unseal
+- **External Secrets Operator** ໃນ K8s ດຶງຈາກ Vault → K8s Secret
+  (ແອັບບໍ່ຕ້ອງແກ້ — secret ບໍ່ຢູ່ໃນ Git ອີກຕໍ່ໄປ)
+- ຍ້າຍ secret ທັງໝົດທີ່ຈົດໄວ້ຕັ້ງແຕ່ Phase 2–12 ເຂົ້າ Vault, ໝູນລະຫັດໃໝ່
+  ລະຫວ່າງຍ້າຍ (ຖືໂອກາດ rotate)
+- Auto-unseal: ຕັ້ງ transit/KMS ພາຍຫຼັງໄດ້ — ລະຫວ່າງນີ້ເຮັດ runbook unseal
   (Phase 16)
 
 ## Step 2 — OPA Gatekeeper (policy as code)
 
-Deploy chart `gatekeeper/gatekeeper` ผ่าน GitOps + constraint ขั้นต่ำ:
+Deploy chart `gatekeeper/gatekeeper` ຜ່ານ GitOps + constraint ຂັ້ນຕໍ່າ:
 
-| Policy | บังคับ |
+| Policy | ບັງຄັບ |
 |--------|--------|
-| K8sRequiredLabels | ทุก namespace มี `owner`, `phase` |
-| K8sDisallowPrivileged | ห้าม privileged container (ยกเว้น longhorn, cilium — exempt ชัดเจน) |
-| K8sDenyHostPath | ห้าม hostPath (exempt: longhorn, monitoring agents) |
-| K8sRequireResources | ทุก pod มี requests/limits |
-| K8sDenyLatestTag | ห้าม image tag `latest` |
-| K8sAllowedRepos | image จาก registry ที่อนุมัติเท่านั้น |
+| K8sRequiredLabels | ທຸກ namespace ມີ `owner`, `phase` |
+| K8sDisallowPrivileged | ຫ້າມ privileged container (ຍົກເວັ້ນ longhorn, cilium — exempt ຊັດເຈນ) |
+| K8sDenyHostPath | ຫ້າມ hostPath (exempt: longhorn, monitoring agents) |
+| K8sRequireResources | ທຸກ pod ມີ requests/limits |
+| K8sDenyLatestTag | ຫ້າມ image tag `latest` |
+| K8sAllowedRepos | image ຈາກ registry ທີ່ອະນຸມັດເທົ່ານັ້ນ |
 
-เริ่มโหมด `dryrun` 2 สัปดาห์ → ดู violation ใน audit → แก้ให้หมด → เปลี่ยน `enforce`
+ເລີ່ມ mode `dryrun` 2 ອາທິດ → ເບິ່ງ violation ໃນ audit → ແກ້ໃຫ້ໝົດ → ປ່ຽນ `enforce`
 
 ## Step 3 — RBAC
 
-**Kubernetes** (ผูกกับกลุ่ม LDAP ผ่าน OIDC — kube-apiserver ตั้ง oidc flags
-ชี้ Keycloak):
+**Kubernetes** (ຜູກກັບກຸ່ມ LDAP ຜ່ານ OIDC — kube-apiserver ຕັ້ງ oidc flags
+ຊີ້ Keycloak):
 
-| กลุ่ม LDAP | ClusterRole | ขอบเขต |
+| ກຸ່ມ LDAP | ClusterRole | ຂອບເຂດ |
 |------------|-------------|--------|
-| admin-infra | cluster-admin | ทั้ง cluster (คนจำกัด, มี MFA) |
-| staff-it | view + custom `operator` (restart, logs) | namespace งาน |
-| developer | edit | เฉพาะ namespace ที่ได้รับ |
-| ทุกคนอื่น | ไม่มี kubeconfig | — |
+| admin-infra | cluster-admin | ທັງ cluster (ຄົນຈຳກັດ, ມີ MFA) |
+| staff-it | view + custom `operator` (restart, logs) | namespace ວຽກ |
+| developer | edit | ສະເພາະ namespace ທີ່ໄດ້ຮັບ |
+| ທຸກຄົນອື່ນ | ບໍ່ມີ kubeconfig | — |
 
-- ปิดการแจก `admin.conf` — ทุกคนใช้ `kubelogin` (OIDC) เท่านั้น,
-  เก็บ break-glass admin.conf ไว้ใน Vault
-- **แอปพลิเคชัน**: ทบทวน role mapping ทุกแอป (Phase 12) ให้มาจากกลุ่ม
-  LDAP เท่านั้น — ห้าม assign รายคนในแอป
+- ປິດການແຈກ `admin.conf` — ທຸກຄົນໃຊ້ `kubelogin` (OIDC) ເທົ່ານັ້ນ,
+  ເກັບ break-glass admin.conf ໄວ້ໃນ Vault
+- **ແອັບພລິເຄຊັນ**: ທົບທວນ role mapping ທຸກແອັບ (Phase 12) ໃຫ້ມາຈາກກຸ່ມ
+  LDAP ເທົ່ານັ້ນ — ຫ້າມ assign ຕໍ່ຄົນໃນແອັບ
 
 ## Step 4 — Network Policy (Cilium)
 
-Default deny ทุก namespace แล้วเปิดรายเส้น (ตัวอย่างต่อ namespace แอป):
+Default deny ທຸກ namespace ແລ້ວເປີດເປັນເສັ້ນໆ (ຕົວຢ່າງຕໍ່ namespace ແອັບ):
 
 ```yaml
-# default-deny + อนุญาตเฉพาะ: ingress-nginx → app, app → DB VM, app → DNS
+# default-deny + ອະນຸຍາດສະເພາະ: ingress-nginx → app, app → DB VM, app → DNS
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: default-deny, namespace: moodle }
@@ -76,7 +76,7 @@ spec:
   ingress:
     - from: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } } ]
   egress:
-    - to: [ { ipBlock: { cidr: 10.0.20.42/32 } } ]      # DB ของตัวเองเท่านั้น
+    - to: [ { ipBlock: { cidr: 10.0.20.42/32 } } ]      # DB ຂອງຕົນເອງເທົ່ານັ້ນ
       ports: [ { port: 5432 } ]
     - to: [ { ipBlock: { cidr: 10.0.20.11/32 } }, { ipBlock: { cidr: 10.0.20.12/32 } } ]
       ports: [ { port: 53, protocol: UDP } ]
@@ -85,48 +85,48 @@ spec:
 EOF
 ```
 
-ใช้ Hubble (`hubble observe --verdict DROPPED`) หา flow ที่ลืมเปิด
+ໃຊ້ Hubble (`hubble observe --verdict DROPPED`) ຊອກ flow ທີ່ລືມເປີດ
 
 ## Step 5 — Audit
 
-| ชั้น | ทำอะไร |
+| ຊັ້ນ | ເຮັດຫຍັງ |
 |------|--------|
-| K8s API | เปิด audit policy (Metadata ทั่วไป, RequestResponse สำหรับ secrets/rbac) → log เข้า Loki |
-| Vault | audit device → file → Loki (ทุกการอ่าน secret มีร่องรอย) |
-| Keycloak | เปิด event logging (login, admin) → Loki |
+| K8s API | ເປີດ audit policy (Metadata ທົ່ວໄປ, RequestResponse ສຳລັບ secrets/rbac) → log ເຂົ້າ Loki |
+| Vault | audit device → file → Loki (ທຸກການອ່ານ secret ມີຮ່ອງຮອຍ) |
+| Keycloak | ເປີດ event logging (login, admin) → Loki |
 | LDAP | olcLogLevel stats → syslog → Loki |
-| SSH ทุก VM | auditd + `pam_tty_audit` สำหรับ root session |
-| GitOps | ประวัติทั้งหมดคือ git log อยู่แล้ว — บังคับ signed commits สำหรับ repo gitops |
+| SSH ທຸກ VM | auditd + `pam_tty_audit` ສຳລັບ root session |
+| GitOps | ປະຫວັດທັງໝົດຄື git log ຢູ່ແລ້ວ — ບັງຄັບ signed commits ສຳລັບ repo gitops |
 
-Alert เพิ่มใน Phase 9: login admin นอกเวลา, secret ถูกอ่านผิดปกติ,
-`kubectl exec` เข้า pod production, Gatekeeper violation ใหม่
+Alert ເພີ່ມໃນ Phase 9: login admin ນອກເວລາ, secret ຖືກອ່ານຜິດປົກກະຕິ,
+`kubectl exec` ເຂົ້າ pod production, Gatekeeper violation ໃໝ່
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 1. หา secret ใน Git: gitleaks detect --source . → ต้องว่าง
-# 2. สร้าง pod privileged → Gatekeeper ต้อง deny
-# 3. จาก pod moodle: psql ไป DB ของ nextcloud → ต้องโดน NetworkPolicy block
-# 4. developer ลอง kubectl -n kube-system get secrets → Forbidden
-# 5. อ่าน secret ใน Vault แล้วเห็น audit log ใน Loki
-echo "✅ Phase 13 ผ่าน"
+# 1. ຊອກ secret ໃນ Git: gitleaks detect --source . → ຕ້ອງຫວ່າງ
+# 2. ສ້າງ pod privileged → Gatekeeper ຕ້ອງ deny
+# 3. ຈາກ pod moodle: psql ໄປ DB ຂອງ nextcloud → ຕ້ອງຖືກ NetworkPolicy block
+# 4. developer ລອງ kubectl -n kube-system get secrets → Forbidden
+# 5. ອ່ານ secret ໃນ Vault ແລ້ວເຫັນ audit log ໃນ Loki
+echo "✅ Phase 13 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- ผู้ถือ unseal key ทั้ง 5 (ชื่อ+ลำดับ key) — บันทึกเป็นทางการ
-- Break-glass credentials (admin.conf, root token ใหม่ถ้าสร้าง) อยู่ใน Vault
-  + ซองปิดผนึกในตู้เซฟ
+- ຜູ້ຖື unseal key ທັງ 5 (ຊື່+ລຳດັບ key) — ບັນທຶກເປັນທາງການ
+- Break-glass credentials (admin.conf, root token ໃໝ່ຖ້າສ້າງ) ຢູ່ໃນ Vault
+  + ຊອງປິດຜະນຶກໃນຕູ້ນິລະໄພ
 
 ---
 
-## ✅ Checklist ปิด Phase 13
+## ✅ Checklist ປິດ Phase 13
 
-- [ ] Secret ทุกตัวจาก Phase 2–12 อยู่ใน Vault และถูก rotate แล้ว
-- [ ] ไม่มี secret ใน Git (gitleaks ใน CI ของ repo gitops)
-- [ ] Gatekeeper โหมด enforce, ไม่มี violation ค้าง
-- [ ] kubeconfig ทุกคนเป็น OIDC, RBAC ตามตาราง
-- [ ] Default-deny NetworkPolicy ทุก namespace แอป
-- [ ] Audit ครบ 6 ชั้น + alert ทำงาน
+- [ ] Secret ທຸກໂຕຈາກ Phase 2–12 ຢູ່ໃນ Vault ແລະ ຖືກ rotate ແລ້ວ
+- [ ] ບໍ່ມີ secret ໃນ Git (gitleaks ໃນ CI ຂອງ repo gitops)
+- [ ] Gatekeeper mode enforce, ບໍ່ມີ violation ຄ້າງ
+- [ ] kubeconfig ທຸກຄົນເປັນ OIDC, RBAC ຕາມຕາຕະລາງ
+- [ ] Default-deny NetworkPolicy ທຸກ namespace ແອັບ
+- [ ] Audit ຄົບ 6 ຊັ້ນ + alert ເຮັດວຽກ
 
-→ ต่อไป: [Phase 14 — Backup](../phase-14-backup/README.md)
+→ ຕໍ່ໄປ: [Phase 14 — Backup](../phase-14-backup/README.md)

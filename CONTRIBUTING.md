@@ -24,13 +24,15 @@ follow the Documentation Standard defined in
 when editing:
 
 1. A **Prerequisites** section stating which phases/steps must be done first.
-2. A **`⚙️ กำหนดค่าก่อนเริ่ม`** block first, generating `/root/xxx-vars.env`
+2. A **`⚙️ ກຳນົດຄ່າກ່ອນເລີ່ມ`** block first, generating `/root/xxx-vars.env`
    with random secrets (`openssl rand …`), `chmod 600`.
-3. Every code block labeled **`📍 รันบน: <VM name> (<IP>)`**.
+3. Every code block labeled **`📍 ແລ່ນເທິງ: <VM name> (<IP>)`**.
 4. Every step ends with a **`✅ echo`** confirmation.
-5. A final **`✅ ตรวจสอบ`** verification section.
-6. A closing **`❗ สรุปค่าที่ต้องบันทึก`** list of secrets to record.
+5. A final **`✅ ກວດສອບ`** verification section.
+6. A closing **`❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ`** list of secrets to record.
 7. A phase-closing **checklist** that gates the next phase.
+
+Documentation language is Lao; technical terms and commands stay in English.
 
 Never commit real passwords, keys, or institution-specific secrets —
 guides must only ever generate secrets at install time.

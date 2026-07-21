@@ -4,22 +4,22 @@
 GitHub  →  ArgoCD  →  Helm  →  Kubernetes
 ```
 
-ตั้งแต่ปิด Phase นี้: **ทุกอย่างบน K8s ต้อง deploy ผ่าน Git เท่านั้น**
-`kubectl apply` มือ = ผิด SOP (ยกเว้น emergency ตาม runbook Phase 16)
+ຕັ້ງແຕ່ປິດ Phase ນີ້: **ທຸກຢ່າງເທິງ K8s ຕ້ອງ deploy ຜ່ານ Git ເທົ່ານັ້ນ**
+`kubectl apply` ດ້ວຍມື = ຜິດ SOP (ຍົກເວັ້ນ emergency ຕາມ runbook Phase 16)
 
 ## Prerequisites
 
-- Phase 7 เสร็จ (Ingress + cert-manager)
-- GitHub repo — ใช้ repo หลัก `oheif-laos` หรือแยก repo `oheif-gitops` ก็ได้
-  (แนะนำแยก เพื่อให้สิทธิ์ deploy แยกจากสิทธิ์แก้เอกสาร)
+- Phase 7 ສຳເລັດ (Ingress + cert-manager)
+- GitHub repo — ໃຊ້ repo ຫຼັກ `oheif-laos` ຫຼື ແຍກ repo `oheif-gitops` ກໍໄດ້
+  (ແນະນຳແຍກ ເພື່ອໃຫ້ສິດ deploy ແຍກຈາກສິດແກ້ເອກະສານ)
 
 ## Repo Structure (gitops)
 
 ```
 gitops/
 ├── bootstrap/
-│   └── root-app.yaml            # App-of-Apps — ArgoCD ดูไฟล์นี้ตัวเดียว
-├── apps/                        # Application CR ต่อ service (1 ไฟล์ = 1 app)
+│   └── root-app.yaml            # App-of-Apps — ArgoCD ເບິ່ງໄຟລ໌ນີ້ໂຕດຽວ
+├── apps/                        # Application CR ຕໍ່ service (1 ໄຟລ໌ = 1 app)
 │   ├── ingress-nginx.yaml
 │   ├── cert-manager.yaml
 │   ├── longhorn.yaml
@@ -27,35 +27,35 @@ gitops/
 │   ├── keycloak.yaml            # Phase 10
 │   ├── moodle.yaml …            # Phase 12
 │   └── …
-└── values/                      # Helm values ต่อ service
+└── values/                      # Helm values ຕໍ່ service
     ├── monitoring/values.yaml
     └── …
 ```
 
-## Step 1 — ติดตั้ง ArgoCD
+## Step 1 — ຕິດຕັ້ງ ArgoCD
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
 kubectl create namespace argocd
 kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 kubectl -n argocd wait pod --all --for=condition=Ready --timeout=300s
 
-# Ingress: argocd.int.nuol.edu.la (issuer: internal-ca), เปิด grpc/ssl-passthrough ตามคู่มือ ArgoCD
-# รหัสเริ่มต้น:
+# Ingress: argocd.int.nuol.edu.la (issuer: internal-ca), ເປີດ grpc/ssl-passthrough ຕາມຄູ່ມື ArgoCD
+# ລະຫັດເລີ່ມຕົ້ນ:
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
-echo "✅ ArgoCD พร้อม — เปลี่ยนรหัส admin ทันที (จะย้ายไป Keycloak SSO ใน Phase 10)"
+echo "✅ ArgoCD ພ້ອມ — ປ່ຽນລະຫັດ admin ທັນທີ (ຈະຍ້າຍໄປ Keycloak SSO ໃນ Phase 10)"
 ```
 
-## Step 2 — เชื่อม GitHub
+## Step 2 — ເຊື່ອມ GitHub
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01
-# ใช้ deploy key แบบ read-only ต่อ repo (ห้ามใช้ personal token ของใครคนใดคนหนึ่ง)
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01
+# ໃຊ້ deploy key ແບບ read-only ຕໍ່ repo (ຫ້າມໃຊ້ personal token ຂອງໃຜຄົນໜຶ່ງ)
 ssh-keygen -t ed25519 -N "" -f /root/argocd-deploy-key -C argocd@nuol
-# → เพิ่ม public key เป็น Deploy Key (read-only) ใน GitHub repo
+# → ເພີ່ມ public key ເປັນ Deploy Key (read-only) ໃນ GitHub repo
 argocd repo add git@github.com:<org>/oheif-gitops.git \
   --ssh-private-key-path /root/argocd-deploy-key
-echo "✅ repo เชื่อมแล้ว"
+echo "✅ repo ເຊື່ອມແລ້ວ"
 ```
 
 ## Step 3 — App-of-Apps
@@ -81,13 +81,13 @@ spec:
 ```
 
 ```bash
-# 📍 รันบน: nuol-k8s-cp01 — ครั้งเดียวเท่านั้น หลังจากนี้ทุกอย่างมาจาก Git
+# 📍 ແລ່ນເທິງ: nuol-k8s-cp01 — ຄັ້ງດຽວເທົ່ານັ້ນ ຫຼັງຈາກນີ້ທຸກຢ່າງມາຈາກ Git
 kubectl apply -f bootstrap/root-app.yaml
 argocd app list
-echo "✅ App-of-Apps ทำงาน"
+echo "✅ App-of-Apps ເຮັດວຽກ"
 ```
 
-ตัวอย่าง Application ที่ชี้ Helm chart + values:
+ຕົວຢ່າງ Application ທີ່ຊີ້ Helm chart + values:
 
 ```yaml
 # gitops/apps/monitoring.yaml
@@ -99,7 +99,7 @@ spec:
   sources:
     - repoURL: https://prometheus-community.github.io/helm-charts
       chart: kube-prometheus-stack
-      targetRevision: 65.5.0            # pin version เสมอ
+      targetRevision: 65.5.0            # pin version ສະເໝີ
       helm:
         valueFiles: [ $values/values/monitoring/values.yaml ]
     - repoURL: git@github.com:<org>/oheif-gitops.git
@@ -111,48 +111,48 @@ spec:
     syncOptions: [ CreateNamespace=true ]
 ```
 
-## Step 4 — ย้ายของเดิมเข้า GitOps
+## Step 4 — ຍ້າຍຂອງເກົ່າເຂົ້າ GitOps
 
-สิ่งที่ติดตั้งมือใน Phase 5–7 ต้องถูก adopt เข้า Git ทั้งหมด:
+ສິ່ງທີ່ຕິດຕັ້ງດ້ວຍມືໃນ Phase 5–7 ຕ້ອງຖືກ adopt ເຂົ້າ Git ທັງໝົດ:
 
 - [ ] ingress-nginx, cert-manager + ClusterIssuers
 - [ ] longhorn + RecurringJobs, snapshot class
 - [ ] metallb + IPAddressPool
 - [ ] metrics-server
 
-วิธี: เขียน Application CR ชี้ chart/version/values เดียวกับที่ติดตั้งไว้
-→ sync → ตรวจ `argocd app diff` ว่าง → ถือว่า adopt สำเร็จ
+ວິທີ: ຂຽນ Application CR ຊີ້ chart/version/values ດຽວກັບທີ່ຕິດຕັ້ງໄວ້
+→ sync → ກວດ `argocd app diff` ຫວ່າງ → ຖືວ່າ adopt ສຳເລັດ
 
-## กติกา workflow
+## ກົດ workflow
 
-1. แก้ values/app ใน branch → Pull Request → review อย่างน้อย 1 คน → merge
-2. ArgoCD auto-sync จาก `main` ภายใน ~3 นาที
-3. Rollback = `git revert` (ไม่ใช่กดปุ่มใน UI — Git คือความจริงเสมอ)
-4. **pin `targetRevision` ของทุก chart** — upgrade ทำผ่าน PR ตาม SOP Phase 16
+1. ແກ້ values/app ໃນ branch → Pull Request → review ຢ່າງໜ້ອຍ 1 ຄົນ → merge
+2. ArgoCD auto-sync ຈາກ `main` ພາຍໃນ ~3 ນາທີ
+3. Rollback = `git revert` (ບໍ່ແມ່ນກົດປຸ່ມໃນ UI — Git ຄືຄວາມຈິງສະເໝີ)
+4. **pin `targetRevision` ຂອງທຸກ chart** — upgrade ເຮັດຜ່ານ PR ຕາມ SOP Phase 16
 
-## ✅ ตรวจสอบ
+## ✅ ກວດສອບ
 
 ```bash
-# 📍 รันบน: nuol-mgmt01
-argocd app list                        # ทุก app Synced + Healthy
-# ทดสอบ selfHeal: kubectl scale deploy <อะไรสักตัว> --replicas=5
-#   → ArgoCD ต้องดึงกลับเป็นค่าใน Git เอง
-# ทดสอบ workflow: แก้ values ผ่าน PR → merge → เห็น rollout จริง
-echo "✅ Phase 8 ผ่าน"
+# 📍 ແລ່ນເທິງ: nuol-mgmt01
+argocd app list                        # ທຸກ app Synced + Healthy
+# ທົດສອບ selfHeal: kubectl scale deploy <ຫຍັງຈັກໂຕ> --replicas=5
+#   → ArgoCD ຕ້ອງດຶງກັບເປັນຄ່າໃນ Git ເອງ
+# ທົດສອບ workflow: ແກ້ values ຜ່ານ PR → merge → ເຫັນ rollout ແທ້
+echo "✅ Phase 8 ຜ່ານ"
 ```
 
-## ❗ สรุปค่าที่ต้องบันทึก
+## ❗ ສະຫຼຸບຄ່າທີ່ຕ້ອງບັນທຶກ
 
-- ArgoCD admin password (จนกว่าจะย้ายไป SSO)
-- Deploy key ส่วน private (เก็บใน Vault หลัง Phase 13)
+- ArgoCD admin password (ຈົນກວ່າຈະຍ້າຍໄປ SSO)
+- Deploy key ສ່ວນ private (ເກັບໃນ Vault ຫຼັງ Phase 13)
 
 ---
 
-## ✅ Checklist ปิด Phase 8
+## ✅ Checklist ປິດ Phase 8
 
-- [ ] App-of-Apps ทำงาน, ทุก app Synced/Healthy
-- [ ] ของจาก Phase 5–7 adopt เข้า Git ครบ, `app diff` ว่าง
-- [ ] Branch protection + review บังคับบน repo gitops
-- [ ] ทีมรับทราบ: ห้าม `kubectl apply` มือ นับจากนี้
+- [ ] App-of-Apps ເຮັດວຽກ, ທຸກ app Synced/Healthy
+- [ ] ຂອງຈາກ Phase 5–7 adopt ເຂົ້າ Git ຄົບ, `app diff` ຫວ່າງ
+- [ ] Branch protection + review ບັງຄັບເທິງ repo gitops
+- [ ] ທີມຮັບຊາບ: ຫ້າມ `kubectl apply` ດ້ວຍມື ນັບຈາກນີ້
 
-→ ต่อไป: [Phase 9 — Monitoring](../phase-09-monitoring/README.md)
+→ ຕໍ່ໄປ: [Phase 9 — Monitoring](../phase-09-monitoring/README.md)
