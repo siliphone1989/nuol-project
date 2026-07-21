@@ -43,8 +43,8 @@ export async function GET(req: NextRequest) {
 
         // Compute averages from RRD data points
         const validPoints = rrd.filter((p) => p.cpu != null)
-        const avgCpu  = validPoints.reduce((s, p) => s + p.cpu, 0) / (validPoints.length || 1)
-        const avgMem  = validPoints.reduce((s, p) => s + p.mem, 0) / (validPoints.length || 1)
+        const avgCpu  = validPoints.reduce((s, p) => s + (p.cpu ?? 0), 0) / (validPoints.length || 1)
+        const avgMem  = validPoints.reduce((s, p) => s + (p.mem ?? 0), 0) / (validPoints.length || 1)
         const netIn   = validPoints.at(-1)?.netin  ?? 0
         const netOut  = validPoints.at(-1)?.netout ?? 0
 

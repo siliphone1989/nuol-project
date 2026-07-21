@@ -73,6 +73,8 @@ Wiki · Helpdesk**
 - ແອັບ Next.js ໃນ repo ນີ້ (`src/`) — build image ຜ່ານ CI, deploy ຜ່ານ
   GitOps ຄືແອັບອື່ນ, auth ຍ້າຍໄປ Keycloak client `panel`
 - URL: `panel.nuol.edu.la` (internal-only ກໍໄດ້: `panel.int.nuol.edu.la`)
+- ການເຊື່ອມ SSO + ການໃຫ້ໂປຣແກຣມພາຍນອກເອີ້ນ API ດ້ວຍ token ຈາກ Keycloak:
+  ເບິ່ງ **[SSO & API Connector](sso-api-connector.md)**
 
 ## ລຳດັບການ deploy
 

@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { AuthUser } from '@/types'
+import { verifyBearerToken } from '@/lib/oidc'
 
 const SECRET = new TextEncoder().encode(
   process.env.JWT_SECRET ?? 'dev-secret-change-in-production-32chars!',
@@ -25,11 +26,25 @@ export async function verifyToken(token: string): Promise<AuthUser | null> {
   }
 }
 
+/**
+ * Resolve the authenticated user for a server request.
+ * Order: panel session cookie first, then an SSO bearer token
+ * (`Authorization: Bearer …` from Keycloak) — the API-connector path
+ * used by external programs integrating with the panel API.
+ */
 export async function getServerUser(): Promise<AuthUser | null> {
   const cookieStore = await cookies()
   const token = cookieStore.get(COOKIE)?.value
-  if (!token) return null
-  return verifyToken(token)
+  if (token) {
+    const user = await verifyToken(token)
+    if (user) return user
+  }
+
+  const auth = (await headers()).get('authorization')
+  if (auth?.startsWith('Bearer ')) {
+    return verifyBearerToken(auth.slice('Bearer '.length))
+  }
+  return null
 }
 
 export function setCookieHeader(token: string) {

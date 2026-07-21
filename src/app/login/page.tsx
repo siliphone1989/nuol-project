@@ -1,17 +1,21 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { HardDrive, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { HardDrive, Eye, EyeOff, Loader2, KeyRound } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { setSession } = useAuthStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => {
+    const ssoError = searchParams.get('sso_error')
+    return ssoError ? `SSO sign-in failed (${ssoError}) — try again or use a password` : ''
+  })
   const [loading, setLoading] = useState(false)
 
   async function handleLogin(e: React.FormEvent) {
@@ -101,6 +105,21 @@ export default function LoginPage() {
               {loading ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-gray-800" />
+            <span className="text-[11px] uppercase tracking-wider text-gray-600">or</span>
+            <div className="h-px flex-1 bg-gray-800" />
+          </div>
+
+          <a
+            href="/api/auth/sso/login"
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-700 bg-gray-800 py-2.5
+                       text-sm font-semibold text-gray-200 hover:bg-gray-700 transition"
+          >
+            <KeyRound className="h-4 w-4" />
+            Sign in with NUOL SSO
+          </a>
         </div>
 
         <p className="text-center text-xs text-gray-600 mt-6">
@@ -108,5 +127,13 @@ export default function LoginPage() {
         </p>
       </div>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   )
 }
